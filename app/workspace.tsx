@@ -322,7 +322,8 @@ function MiniCalendar({ month: startMonth, allItems, today, members, plan }: { m
   // Future days come from the same automatic schedule the server stores (lib/publish-plan.ts): a slot without a video shows as a dashed placeholder.
   const monthEnd = monthCalendarCells(month).filter((d): d is string => !!d).at(-1)!;
   const horizon = Math.max(0, Math.round((Date.parse(monthEnd) - Date.parse(today)) / 864e5) + 1);
-  for (const slot of horizon ? publishPlan(allItems, today, plan, horizon) : []) {
+  // Same 120-day horizon as the server (scheduledDates): a shorter one moves leftover videos onto this month's empty days, which then look blank.
+  for (const slot of horizon ? publishPlan(allItems, today, plan, Math.max(120, horizon)) : []) {
     if (!slot.date.startsWith(month) || slot.itemId) continue;
     if (byDateMember.get(slot.date)?.size) continue;
     byDateMember.set(slot.date, new Map([[slot.member, { title: 'нужно подготовить ролик', ready: false, planned: true }]]));
