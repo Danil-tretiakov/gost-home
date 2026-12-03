@@ -1,0 +1,156 @@
+import type { PlanSettings } from './plan-settings';
+
+/**
+ * Automatic Reels publishing schedule. Nobody types publish dates any more: every Reels item that is not published
+ * or cancelled gets its day from this plan, and the plan is recomputed after each change (see /api/content/resync).
+ *
+ * Rules (Данил, 3 Dec 2026):
+ * - one Reels per day, actors take turns;
+ * - Юля every `yuliaIntervalDays` days, counted from her latest real publication (or planned slot);
+ * - everyone else by their monthly target, the one who is most "overdue" against their ideal spacing goes first,
+ *   never the same actor two days in a row when someone else can take the day;
+ * - when all monthly targets are used up, Марк closes the remaining days;
+ * - facts win: published items stay on their actual date and move the rotation (e.g. Юля out on 2 Dec instead of Лиза);
+ * - a not-yet-published item already dated today stays today (that post is being prepared right now).
+ * Within one actor the most ready video goes first (approved → … → planned), then the older date.
+ */
+
+export type ScheduleItem = {
+  id: string; revision?: number; type: string; primaryMember: string; productionStatus: string;
+  plannedPublishDate: string | null; publishedAt: string | null; createdAt?: string;
+};
+
+export type DaySlot = { date: string; member: string; itemId: string | null; title?: string };
+
+const DAY = 86_400_000;
+const num = (iso: string) => Math.round(Date.parse(iso + 'T00:00:00Z') / DAY);
+const iso = (n: number) => new Date(n * DAY).toISOString().slice(0, 10);
+const daysIn = (d: string) => new Date(Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)), 0)).getUTCDate();
+const READY = ['approved', 'awaiting_feedback', 'changes_requested', 'editing', 'shot', 'planned', 'paused'];
+const YULIA = 'Юля';
+const FILLER = 'Марк';
+
+/** Is this item scheduled by the plan (Reels, still to be published)? */
+export const isSchedulable = (i: ScheduleItem) => i.type === 'reel' && i.productionStatus !== 'published' && i.productionStatus !== 'cancelled';
+
+/**
+ * Day-by-day plan from `today` for `horizon` days. Returns one slot per day: who publishes and which item (null = the
+ * actor's video still has to be prepared). Every schedulable item gets exactly one day as long as the horizon allows.
+ */
+export function publishPlan(items: ScheduleItem[], today: string, plan: PlanSettings, horizon = 120): DaySlot[] {
+  const reels = items.filter(i => i.type === 'reel' && i.productionStatus !== 'cancelled');
+  const published = reels.filter(i => i.productionStatus === 'published' && i.publishedAt);
+  const t0 = num(today);
+
+  // Rotation state from facts before today.
+  const last = new Map<string, number>();
+  const monthCount = new Map<string, number>(); // `${month}|${member}` → count
+  const bump = (member: string, n: number) => {
+    last.set(member, Math.max(last.get(member) ?? -Infinity, n));
+    const k = iso(n).slice(0, 7) + '|' + member;
+    monthCount.set(k, (monthCount.get(k) ?? 0) + 1);
+  };
+  const publishedOn = new Map<number, ScheduleItem[]>();
+  for (const i of published) {
+    const n = num(i.publishedAt!);
+    if (n < t0) bump(i.primaryMember, n);
+    else publishedOn.set(n, [...(publishedOn.get(n) ?? []), i]);
+  }
+
+  // Queues of videos waiting for a day, per actor.
+  const queue = new Map<string, ScheduleItem[]>();
+  const pinnedToday: ScheduleItem[] = [];
+  for (const i of reels.filter(isSchedulable)) {
+    if (i.plannedPublishDate === today && !publishedOn.has(t0)) { pinnedToday.push(i); continue; }
+    queue.set(i.primaryMember, [...(queue.get(i.primaryMember) ?? []), i]);
+  }
+  for (const list of queue.values()) list.sort((a, b) => (READY.indexOf(a.productionStatus) - READY.indexOf(b.productionStatus))
+    || (a.plannedPublishDate ?? '9999').localeCompare(b.plannedPublishDate ?? '9999') || (a.createdAt ?? '').localeCompare(b.createdAt ?? '') || a.id.localeCompare(b.id));
+  // Only one item can keep today; the rest of today's pins go back to their actor's queue (front).
+  pinnedToday.sort((a, b) => READY.indexOf(a.productionStatus) - READY.indexOf(b.productionStatus) || a.id.localeCompare(b.id));
+  for (const extra of pinnedToday.slice(1)) queue.set(extra.primaryMember, [extra, ...(queue.get(extra.primaryMember) ?? [])]);
+
+  const targets = plan.members;
+  const interval = Math.max(1, plan.yuliaIntervalDays);
+  const slots: DaySlot[] = [];
+  let prev: string | null = null;
+  // The day before today: who published then, so nobody goes twice in a row across the boundary.
+  for (const i of published) if (num(i.publishedAt!) === t0 - 1) prev = i.primaryMember;
+
+  const take = (member: string, date: string): DaySlot => {
+    const q = queue.get(member);
+    const item = q?.shift();
+    return { date, member, itemId: item?.id ?? null };
+  };
+
+  for (let n = t0; n < t0 + horizon; n++) {
+    const date = iso(n);
+    const month = date.slice(0, 7);
+    const facts = publishedOn.get(n);
+    if (facts?.length) {
+      // Already out today (or a future date entered by mistake): the fact takes the day.
+      for (const f of facts) bump(f.primaryMember, n);
+      slots.push({ date, member: facts[0].primaryMember, itemId: facts[0].id });
+      prev = facts[0].primaryMember;
+      continue;
+    }
+    if (n === t0 && pinnedToday[0]) {
+      const p = pinnedToday[0];
+      slots.push({ date, member: p.primaryMember, itemId: p.id });
+      bump(p.primaryMember, n); prev = p.primaryMember;
+      continue;
+    }
+    const used = (m: string) => monthCount.get(month + '|' + m) ?? 0;
+    const left = (m: string) => (targets[m] ?? 0) - used(m);
+    let member: string | undefined;
+    const yLast = last.get(YULIA);
+    if ((targets[YULIA] ?? 0) > 0 && left(YULIA) > 0 && prev !== YULIA && (yLast === undefined || n - yLast >= interval)) member = YULIA;
+    if (!member) {
+      const len = daysIn(date);
+      const cand = Object.keys(targets).filter(m => m !== YULIA && (targets[m] ?? 0) > 0 && left(m) > 0).map(m => {
+        // Spacing that still fits the rest of the month, so nobody is squeezed into back-to-back days at month end.
+        const ideal = Math.min(len / targets[m], (len - Number(date.slice(8)) + 1) / left(m));
+        const since = n - (last.get(m) ?? n - Math.ceil(len / targets[m]));
+        return { m, score: since / ideal, since };
+      }).sort((a, b) => b.score - a.score || b.since - a.since || a.m.localeCompare(b.m));
+      member = (cand.find(c => c.m !== prev) ?? cand[0])?.m;
+    }
+    // All monthly targets are used up: Марк closes the day (fallback: whoever has the most videos waiting).
+    if (!member) member = (targets[FILLER] ?? 0) > 0 && prev !== FILLER ? FILLER
+      : [...queue.entries()].filter(([m]) => m !== prev).sort((a, b) => b[1].length - a[1].length)[0]?.[0] ?? FILLER;
+    slots.push(take(member, date));
+    bump(member, n); prev = member;
+  }
+
+  // Leftovers (actors with a paused plan, e.g. Александр): put them on the earliest empty slot (never Юля's) so they still get a day.
+  const rest = [...queue.values()].flat();
+  for (const item of rest) {
+    const open = (s: DaySlot) => !s.itemId && s.date > today;
+    const free = slots.find(s => open(s) && s.member === FILLER) ?? slots.find(s => open(s) && s.member !== YULIA);
+    if (!free) break;
+    free.member = item.primaryMember; free.itemId = item.id;
+  }
+  return slots;
+}
+
+/** The date each schedulable item should have, by item id. */
+export function scheduledDates(items: ScheduleItem[], today: string, plan: PlanSettings): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const s of publishPlan(items, today, plan)) if (s.itemId) out.set(s.itemId, s.date);
+  return out;
+}
+
+/** Changes needed to bring stored dates in line with the plan. */
+export function resyncChanges(items: ScheduleItem[], today: string, plan: PlanSettings) {
+  const dates = scheduledDates(items, today, plan);
+  return items.filter(isSchedulable).flatMap(i => {
+    const date = dates.get(i.id) ?? null;
+    return date !== i.plannedPublishDate ? [{ id: i.id, revision: i.revision ?? 0, from: i.plannedPublishDate, date }] : [];
+  });
+}
+
+/** YouTube has no rotation: the nearest day without another YouTube within 14 days. */
+export function nextYoutubeDay(items: ScheduleItem[], today: string): string {
+  const taken = items.filter(i => i.type === 'youtube' && i.productionStatus !== 'cancelled').map(i => i.publishedAt ?? i.plannedPublishDate).filter((d): d is string => !!d).map(num);
+  for (let n = num(today) + 1; ; n++) if (!taken.some(t => Math.abs(t - n) < 14)) return iso(n);
+}

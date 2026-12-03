@@ -7,6 +7,7 @@ import { SHOOT_TEAM } from '../lib/shoot-team';
 import { allowedTransitions, CONTENT_STATUS_LABELS, CONTENT_TYPE_LABELS, type ContentStatus } from '../lib/content-status';
 import { monthSummary } from '../lib/content-metrics';
 import { DEFAULT_PLAN, type PlanSettings } from '../lib/plan-settings';
+import { nextYoutubeDay, publishPlan } from '../lib/publish-plan';
 import { getUpcomingShoots, upcomingDayLabel } from '../lib/upcoming-shoots';
 import { newTaskDraft, TaskBoard, TaskDrawer, TaskRow, type TaskDraft } from './tasks';
 import { urgentTasks, type Task, type TaskFolder } from '../lib/tasks';
@@ -88,6 +89,7 @@ export default function Workspace({ access }: { access: ClientAccess }) {
   async function quickStatus(item: ContentItem, to: ContentStatus) {
     try { upsert(await api<ContentItem>('/api/content/status', { method: 'POST', json: { id: item.id, revision: item.revision, to, publishedAt: to === 'published' ? bangkokToday() : undefined } })); }
     catch (e) { setError((e as Error).message); }
+    void load(); // publishing moves the rotation: the server re-dated the rest
   }
   async function reschedule(item: ContentItem, date: string | null) {
     try { upsert(await api<ContentItem>('/api/content', { method: 'POST', json: { ...item, plannedPublishDate: date } })); }
@@ -131,13 +133,13 @@ export default function Workspace({ access }: { access: ClientAccess }) {
         {loading ? <div className="skeleton" aria-busy="true">Загружаем…</div> :
           section === 'home' ? <Home summary={summary} items={items} shoots={shoots} today={today} month={month} onOpen={open} onOpenShoot={id => { setOpenShootId(id); go('shoots'); }} onGo={go} taskList={ownsTasks ? tasks : null} onOpenTask={openTask} /> :
           section === 'tasks' ? (ownsTasks ? <TaskBoard tasks={tasks} folders={taskFolders} shoots={shoots} items={items} onOpen={openTask} onSaved={upsertTask} onFolderSaved={upsertFolder} readOnly={!canEdit} /> : <div className="panel placeholder"><h2>Только для владельца</h2></div>) :
-          section === 'content' ? <ContentPlan yuliaInterval={plan.yuliaIntervalDays} items={visible} allItems={items} shoots={shoots} summary={summary} month={month} setMonth={setMonth} canEdit={canEdit} access={access} onOpen={open} onReschedule={reschedule} onQuick={quickStatus} onAdd={date => setDrawer(newContentDraft({ plannedPublishDate: date }))} onReload={load} /> :
+          section === 'content' ? <ContentPlan plan={plan} items={visible} allItems={items} shoots={shoots} summary={summary} month={month} setMonth={setMonth} canEdit={canEdit} access={access} onOpen={open} onReschedule={reschedule} onQuick={quickStatus} onAdd={() => setDrawer(newContentDraft({ plannedPublishDate: null }))} onReload={load} /> :
           section === 'approval' ? <Approval items={visible} shoots={shoots} canEdit={canEdit} summary={summary} month={month} onOpen={open} onReschedule={reschedule} onQuick={quickStatus} /> :
           section === 'ai' ? <AiStudio items={items} canEdit={canEdit} canRead={internal} /> :
           <Settings key={planRevision} plan={plan} revision={planRevision} canEdit={canEdit} access={access} onReload={load} onSaved={(p, r) => { setPlan(p); setPlanRevision(r); }} />}
       </main>}
 
-    {drawer && <ContentDrawer key={drawer.id} draft={drawer} shoots={shoots} canEdit={canEdit} canReview={caps.review} canReadInternal={internal} autoDate={d => nextFreeDay(items, d.primaryMember, today)} onAddAnother={s => setDrawer(newContentDraft({ shootId: s.shootId, primaryMember: s.primaryMember, participants: s.participants, type: s.type, places: s.places }))} onClose={() => setDrawer(null)} onSaved={item => { upsert(item); }}
+    {drawer && <ContentDrawer key={drawer.id} draft={drawer} shoots={shoots} canEdit={canEdit} canReview={caps.review} canReadInternal={internal} autoDate={d => d.type === 'youtube' ? nextYoutubeDay(items, today) : null} onAddAnother={s => setDrawer(newContentDraft({ shootId: s.shootId, primaryMember: s.primaryMember, participants: s.participants, type: s.type, places: s.places }))} onClose={() => setDrawer(null)} onSaved={item => { upsert(item); void load(); }}
       onOpenShoot={id => { setDrawer(null); setOpenShootId(id); go('shoots'); }} />}
     {taskDraft && <TaskDrawer key={taskDraft.id + (taskDraft.revision ?? 'new')} draft={taskDraft} folders={taskFolders} shoots={shoots} items={items} readOnly={!canEdit} onClose={() => setTaskDraft(null)} onSaved={upsertTask}
       onOpenShoot={id => { setTaskDraft(null); setDrawer(null); setOpenShootId(id); go('shoots'); }} onOpenContent={item => { setTaskDraft(null); open(item); }} />}
@@ -154,19 +156,6 @@ function titleOf(s: Section) {
 }
 
 type Summary = ReturnType<typeof monthSummary>;
-
-/** Nearest free publish day after today: no other dated reel that day and none of the same lead within 2 days. */
-function nextFreeDay(items: ContentItem[], member: string, today: string): string | null {
-  const dayNum = (x: string) => Math.round(Date.parse(x + 'T00:00:00Z') / 864e5);
-  const dated = items.filter(i => i.productionStatus !== 'cancelled' && i.plannedPublishDate).map(i => ({ n: dayNum(i.plannedPublishDate as string), m: i.primaryMember }));
-  const t = dayNum(today);
-  for (let n = t + 1; n < t + 120; n++) {
-    if (dated.some(x => x.n === n)) continue;
-    if (dated.some(x => x.m === member && Math.abs(x.n - n) < 3)) continue;
-    return new Date(n * 864e5).toISOString().slice(0, 10);
-  }
-  return null;
-}
 
 const WHY_TONE: Record<string, string> = { 'Нужны правки': 'tone-red', 'Ждёт согласования': 'tone-blue', 'Слот не обеспечен': 'tone-amber' };
 
@@ -218,13 +207,11 @@ type RowCtx = { canEdit: boolean; today: string; shoots: Shoot[]; onOpen: (i: Co
 // «Выложено» saves instantly with today's date (Bangkok); the exact date can be corrected in the item. changes_requested is no longer a stage (see lib/review-turn.ts).
 
 /** One row of the shared Notion-like table: a date, the item, and an inline stage select that moves it between groups. Used by both Контент-план (grouped by month) and Согласование (grouped by stage). */
-function planTableRow(i: PlanRow, { canEdit, today, shoots, onOpen, onReschedule, onQuick }: RowCtx) {
+function planTableRow(i: PlanRow, { canEdit, today, shoots, onOpen, onQuick }: RowCtx) {
   const shootOf = shoots.find(s => s.id === i.shootId);
   return <tr key={i.id} className={'s-' + i.productionStatus + (i.date && i.date < today && i.productionStatus !== 'published' && i.productionStatus !== 'cancelled' ? ' late' : '')} onClick={() => onOpen(i)}>
-    <td className="c-date" onClick={e => canEdit && i.productionStatus !== 'published' && e.stopPropagation()}>
-      {canEdit && i.productionStatus !== 'published'
-        ? <input type="date" aria-label={'Дата публикации: ' + i.title} value={i.plannedPublishDate ?? ''} onChange={e => onReschedule(i, e.target.value || null)} />
-        : <span>{i.date ? dayLabel(i.date) : '—'}</span>}</td>
+    <td className="c-date">
+      <span>{i.date ? dayLabel(i.date) : '—'}</span></td>
     <td className="c-title"><span className="t">{i.title}</span>{shootOf && <small>съёмка {new Date(shootOf.date + 'T12:00').toLocaleDateString('ru', { day: 'numeric', month: 'short' })}</small>}</td>
     <td className="c-member"><span className="person"><i className="dot" style={{ background: color(i.primaryMember) }} />{i.primaryMember}{i.participants.length ? <small> +{i.participants.length}</small> : null}</span></td>
     <td className="c-type"><span className={'tag t-' + i.type}>{CONTENT_TYPE_LABELS[i.type]}</span></td>
@@ -255,7 +242,7 @@ function planTable(list: PlanRow[], ctx: RowCtx, sortCtx?: { sort: { key: SortKe
 const STAGE_SORT_ORDER: Record<string, number> = { planned: 0, shot: 1, editing: 1, awaiting_feedback: 2, approved: 3 };
 
 /** Контент-план: members card, a month calendar, and one flat sortable list of everything still in the pipeline — no month switcher, Данил found it confusing to keep searching across months. */
-function ContentPlan({ items, allItems, shoots, summary, month, yuliaInterval, canEdit, access, onOpen, onReschedule, onQuick, onAdd, onReload }: { yuliaInterval: number; items: ContentItem[]; allItems: ContentItem[]; shoots: Shoot[]; summary: Summary; month: string; setMonth: (m: string) => void; canEdit: boolean; access: ClientAccess; onOpen: (i: ContentItem) => void; onReschedule: (i: ContentItem, d: string | null) => void; onQuick: (i: ContentItem, to: ContentStatus) => void; onAdd: (d: string | null) => void; onReload: () => void }) {
+function ContentPlan({ items, allItems, shoots, summary, month, plan, canEdit, access, onOpen, onReschedule, onQuick, onAdd, onReload }: { plan: PlanSettings; items: ContentItem[]; allItems: ContentItem[]; shoots: Shoot[]; summary: Summary; month: string; setMonth: (m: string) => void; canEdit: boolean; access: ClientAccess; onOpen: (i: ContentItem) => void; onReschedule: (i: ContentItem, d: string | null) => void; onQuick: (i: ContentItem, to: ContentStatus) => void; onAdd: () => void; onReload: () => void }) {
   const [autoplanOpen, setAutoplanOpen] = useState(false);
   const [type, setType] = useState<'all' | 'reel' | 'youtube'>('all');
   const [who, setWho] = useState('');
@@ -291,7 +278,7 @@ function ContentPlan({ items, allItems, shoots, summary, month, yuliaInterval, c
           <ul className="split-legend">{planParts.map(p => <li key={p.member}><i className="dot" style={{ background: color(p.member) }} />{p.member} <b>{Math.round(p.n / planTotal * 100)}%</b> <small>{p.n}</small></li>)}</ul>
         </div>}
       </section>
-      <MiniCalendar month={month} allItems={allItems} today={today} members={summary.members.filter(m => m.target > 0 || m.published > 0 || m.scheduled > 0).map(m => m.member)} targets={Object.fromEntries(summary.members.map(m => [m.member, m.target]))} yuliaInterval={yuliaInterval} />
+      <MiniCalendar month={month} allItems={allItems} today={today} members={summary.members.filter(m => m.target > 0 || m.published > 0 || m.scheduled > 0).map(m => m.member)} plan={plan} />
     </div>
 
     <div className="plan-bar">
@@ -301,7 +288,7 @@ function ContentPlan({ items, allItems, shoots, summary, month, yuliaInterval, c
     <div className="who-chips" role="group" aria-label="Ведущий"><button type="button" className={'who-chip ' + (who === '' ? 'on' : '')} onClick={() => setWho('')}>Все ведущие</button>
       {summary.members.filter(m => m.target > 0 || m.published > 0 || m.scheduled > 0).map(m => <button type="button" key={m.member} className={'who-chip ' + (who === m.member ? 'on' : '')} onClick={() => setWho(who === m.member ? '' : m.member)}><i className="dot" style={{ background: color(m.member) }} />{m.member}</button>)}</div>
     {sorted.length ? planTable(sorted, ctx, { sort, onSort }) : <p className="empty-line big">{showPublished ? 'Выложенных роликов пока нет.' : 'В работе ничего нет.'}</p>}
-    {canEdit && <button className="add-row" onClick={() => onAdd(today)}><Plus size={14} /> Новый ролик</button>}
+    {canEdit && <button className="add-row" onClick={() => onAdd()}><Plus size={14} /> Новый ролик</button>}
   </div>;
 }
 
@@ -319,52 +306,26 @@ function monthCalendarCells(month: string): (string | null)[] {
 type CalEntry = { title: string; ready: boolean; planned?: boolean };
 
 /** Month calendar: one fixed row per active member (same order every day, from SHOOT_TEAM). Real dated items are solid; empty future days get one dashed planned placeholder. */
-function MiniCalendar({ month: startMonth, allItems, today, members, targets, yuliaInterval }: { month: string; allItems: ContentItem[]; today: string; members: string[]; targets: Record<string, number>; yuliaInterval: number }) {
+function MiniCalendar({ month: startMonth, allItems, today, members, plan }: { month: string; allItems: ContentItem[]; today: string; members: string[]; plan: PlanSettings }) {
   const [month, setMonth] = useState(startMonth);
   const dateOf = (i: ContentItem) => i.productionStatus === 'published' && i.publishedAt ? i.publishedAt : i.plannedPublishDate;
   const byDateMember = new Map<string, Map<string, CalEntry>>();
-  const realCount: Record<string, number> = {};
   for (const i of allItems) {
     if (i.productionStatus === 'cancelled') continue;
     const d = dateOf(i);
     if (!d || !d.startsWith(month)) continue;
-    realCount[i.primaryMember] = (realCount[i.primaryMember] ?? 0) + 1;
     const ready = i.productionStatus === 'approved' || i.productionStatus === 'published';
     const forDate = byDateMember.get(d) ?? new Map<string, CalEntry>();
     forDate.set(i.primaryMember, { title: i.title, ready });
     byDateMember.set(d, forDate);
   }
-  // Planned placeholders for empty future days, paced evenly: each actor's ideal spacing is month length / monthly target, a slot only goes to someone far enough from their nearest dated reel (and not over quota), the most overdue first. Actors with no dated reel are anchored at today so they come later. Display only, nothing is saved.
-  const planned: Record<string, number> = {};
-  const days = monthCalendarCells(month).filter((d): d is string => !!d);
-  // Юля goes on a fixed rhythm: every `yuliaInterval` days, with a gap one day shorter every 4th time (the extra different-format reels, about twice a month), counted from her earliest dated reel; everyone else fills the remaining days.
-  const dayNum = (x: string) => Math.round(Date.parse(x + 'T00:00:00Z') / 864e5);
-  const yuliaDates = allItems.filter(i => i.primaryMember === 'Юля' && i.productionStatus !== 'cancelled' && i.plannedPublishDate).map(i => i.plannedPublishDate as string).sort();
-  const yuliaDays = new Set<number>();
-  if (yuliaDates.length && 'Юля' in targets) { let n = dayNum(yuliaDates[0]); for (let k = 0; n < dayNum(yuliaDates[0]) + 400; k++) { yuliaDays.add(n); n += Math.max(1, yuliaInterval - (k % 4 === 2 ? 1 : 0)); } }
-  const isYuliaDay = (d: string) => yuliaDays.has(dayNum(d));
-  const anchors: Record<string, number[]> = {};
-  for (const i of allItems) { const d = dateOf(i); if (d && i.productionStatus !== 'cancelled') (anchors[i.primaryMember] ??= []).push(dayNum(d)); }
-  for (const d of days) {
-    if (d < today || byDateMember.has(d)) continue;
-    if (isYuliaDay(d)) { byDateMember.set(d, new Map([['Юля', { title: 'нужно подготовить ролик', ready: false, planned: true }]])); continue; }
-    const dn = dayNum(d);
-    // Договорённость с Данилом: Андрей в ноябре 2026 только 30-го.
-    if (d === '2026-11-30' && 'Андрей' in targets) { planned['Андрей'] = (planned['Андрей'] ?? 0) + 1; (anchors['Андрей'] ??= []).push(dn); byDateMember.set(d, new Map([['Андрей', { title: 'нужно подготовить ролик', ready: false, planned: true }]])); continue; }
-    const cand = Object.keys(targets).filter(m => m !== 'Юля' && !(m === 'Андрей' && d.startsWith('2026-11')) && targets[m] > 0 && (realCount[m] ?? 0) + (planned[m] ?? 0) < targets[m]).map(m => {
-      const interval = Math.max(1, Math.round(days.length / targets[m]));
-      const dist = Math.min(...(anchors[m] ?? [dayNum(today)]).map(a => Math.abs(dn - a)));
-      return { m, dist, interval, ok: dist >= Math.max(2, Math.ceil(interval * 0.8)), score: dist / interval };
-    });
-    const byScore = (a: { score: number }, b: { score: number }) => b.score - a.score;
-    // сначала строго по интервалу; если никто не подходит, закрываем день тем, кто дальше всех от своих роликов (не вплотную)
-    const picked = (cand.filter(c => c.ok).sort(byScore)[0] ?? cand.filter(c => c.dist >= 2).sort((a, b) => b.dist - a.dist || b.interval - a.interval)[0])?.m;
-    // Ролик должен выходить каждый день: если квоты закончились, день закрывает Марк (он «добирает остаток»)
-    const pick = picked ?? ('Марк' in targets ? 'Марк' : undefined);
-    if (!pick) continue;
-    planned[pick] = (planned[pick] ?? 0) + 1;
-    (anchors[pick] ??= []).push(dn);
-    byDateMember.set(d, new Map([[pick, { title: 'нужно подготовить ролик', ready: false, planned: true }]]));
+  // Future days come from the same automatic schedule the server stores (lib/publish-plan.ts): a slot without a video shows as a dashed placeholder.
+  const monthEnd = monthCalendarCells(month).filter((d): d is string => !!d).at(-1)!;
+  const horizon = Math.max(0, Math.round((Date.parse(monthEnd) - Date.parse(today)) / 864e5) + 1);
+  for (const slot of horizon ? publishPlan(allItems, today, plan, horizon) : []) {
+    if (!slot.date.startsWith(month) || slot.itemId) continue;
+    if (byDateMember.get(slot.date)?.size) continue;
+    byDateMember.set(slot.date, new Map([[slot.member, { title: 'нужно подготовить ролик', ready: false, planned: true }]]));
   }
   const rows = SHOOT_TEAM.filter(([name]) => members.includes(name));
   const perDay = Math.max(1, ...[...byDateMember.values()].map(m => m.size));

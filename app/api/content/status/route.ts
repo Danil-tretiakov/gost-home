@@ -7,6 +7,7 @@ import { canReviewTransition } from '../../../../lib/rbac';
 import { canTransition, CONTENT_STATUS_LABELS, isContentStatus } from '../../../../lib/content-status';
 import { isIsoDate, isUuid } from '../../../../lib/content-values';
 import { toClient } from '../../../../lib/content-client';
+import { resyncQuietly } from '../../../../lib/resync';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,6 +43,7 @@ export async function POST(req: Request) {
     const versionId = ['awaiting_feedback', 'approved', 'changes_requested'].includes(x.to) ? latest?.id ?? null : null;
     const applied = await applyStatusChange(getD1(), { id: x.id, revision: x.revision as number, from: existing.productionStatus, to: x.to, publishedAt, comment, actor, previousPublishedAt: existing.publishedAt, versionId });
     if (!applied) return Response.json({ error: 'Ролик уже изменён другим пользователем. Обновите и повторите.' }, { status: 409 });
+    await resyncQuietly(actor);
     const [updated] = await db.select().from(contentItems).where(eq(contentItems.id, x.id)).limit(1);
     const parts = await db.select().from(contentParticipants).where(eq(contentParticipants.contentId, x.id));
     return Response.json(toClient(updated, parts.map(p => p.member)));

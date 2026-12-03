@@ -7,6 +7,7 @@ import { parseContentInput } from '../../../lib/content-values';
 import { storeShootValues } from '../../../lib/shoot-values';
 import { toClient } from '../../../lib/content-client';
 import { buildReviewTurns } from '../../../lib/review-turn';
+import { resyncQuietly } from '../../../lib/resync';
 
 export const dynamic = 'force-dynamic';
 
@@ -72,6 +73,7 @@ export async function POST(req: Request) {
         const [raced] = await db.select().from(contentItems).where(eq(contentItems.id, x.id)).limit(1);
         if (!raced) throw err;
       }
+      await resyncQuietly(actor);
       return Response.json(await readItem(x.id), { status: 201 });
     }
 
@@ -80,6 +82,7 @@ export async function POST(req: Request) {
     const applied = await applyContentUpdate(getD1(), { id: x.id, revision: x.revision, fields: withResponsible, participants: x.participants, actor,
       before: { ...existing, participants: before.map(p => p.member) } });
     if (!applied) return Response.json({ error: 'Ролик уже изменён другим пользователем. Обновите и откройте его снова.' }, { status: 409 });
+    await resyncQuietly(actor);
     return Response.json(await readItem(x.id));
   } catch {
     return Response.json({ error: 'Не удалось сохранить ролик. Повторите попытку.' }, { status: 503 });

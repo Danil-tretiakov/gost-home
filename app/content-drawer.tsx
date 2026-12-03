@@ -14,7 +14,7 @@ type Props = {
   /** Team member allowed to see versions and comments. */
   canReadInternal?: boolean;
   onClose: () => void; onSaved: (item: ContentItem) => void; onOpenShoot?: (id: string) => void;
-  /** Picks the nearest free publish day for a new item left without a date. */
+  /** Publish day for a new item (YouTube); Reels return null and are placed by the server schedule. */
   autoDate?: (d: ContentDraft) => string | null;
   /** After a new item is created: start the next script for the same shoot and lead. */
   onAddAnother?: (saved: ContentItem) => void;
@@ -32,9 +32,9 @@ export default function ContentDrawer({ draft: initial, shoots, canEdit, canRevi
   const [versions, setVersions] = useState<{ versions: Version[]; comments: Comment[] } | null>(null);
   const [versionsTick, setVersionsTick] = useState(0);
   const isNew = draft.revision === undefined;
-  // A new item opened without an explicit day (not from a calendar «+») gets its publish day automatically.
+  // Publish days are never typed: Reels get theirs from the automatic schedule on the server (lib/publish-plan.ts), YouTube from autoDate.
   const [created, setCreated] = useState(false);
-  const [autoPlace] = useState(initial.revision === undefined && !initial.plannedPublishDate);
+  const autoPlace = isNew;
 
   useEffect(() => {
     if (isNew) return;
@@ -124,9 +124,8 @@ export default function ContentDrawer({ draft: initial, shoots, canEdit, canRevi
 
       <form onSubmit={save}>
         <fieldset disabled={!canEdit || busy} className="edit-fields">
-          <div className={isNew ? 'fields' : 'fields two'}>
+          <div className="fields">
             <label>Тип<select value={draft.type} onChange={e => setDraft({ ...draft, type: e.target.value as ContentDraft['type'] })}><option value="reel">Reels</option><option value="youtube">YouTube</option></select></label>
-            {!autoPlace && <label>Дата публикации (план)<input type="date" value={draft.plannedPublishDate ?? ''} onChange={e => setDraft({ ...draft, plannedPublishDate: e.target.value || null })} /></label>}
             {isNew && <label>Этап<select value={draft.productionStatus} onChange={e => setDraft({ ...draft, productionStatus: e.target.value as ContentStatus })}>
               {CONTENT_STATUSES.filter(s => s !== 'published' && s !== 'paused' && s !== 'cancelled' && s !== 'changes_requested').map(s => <option key={s} value={s}>{CONTENT_STATUS_LABELS[s]}</option>)}
             </select></label>}
