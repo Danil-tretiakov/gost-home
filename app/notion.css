@@ -358,7 +358,11 @@ button.tick:hover{border-color:var(--accent);background:var(--accent-soft)}butto
 .left-card tfoot td{border-top:1px solid var(--line);font-weight:600}
 .left-card>.hint{margin:8px 0 0;font-size:11px}
 /* «Осталось» sits right of the calendar when there is room, otherwise wraps below */
-@media(min-width:1101px){.plan-top{display:flex;flex-wrap:wrap}.plan-top>.members-card:first-child{flex:0 0 240px}.plan-top>.mini-cal{flex:1 1 520px;max-width:720px;min-width:400px}.plan-top>.left-card{flex:0 0 240px}.plan-top>*{box-sizing:border-box}}
+/* Calendar gets the room (it holds the most), side cards stay narrow; «Осталось» wraps below rather than squeezing the calendar */
+@media(min-width:1101px){.plan-top{display:flex;flex-wrap:wrap}.plan-top>*{box-sizing:border-box}.plan-top>.members-card:first-child{flex:0 0 220px;min-width:0}.plan-top>.mini-cal{flex:1 1 600px;max-width:780px;min-width:560px}.plan-top>.left-card{flex:1 1 220px;max-width:300px;min-width:0}}
+.plan-top .members-card .members-table th,.plan-top .members-card .members-table td{padding:4px 4px}
+.plan-top .mini-cal-cell{container-type:inline-size}
+.plan-top .mc-item{font-size:min(9px,14cqw)}
 .left-card .table-wrap{overflow-x:auto}
 .left-card .members-table th,.left-card .members-table td{white-space:nowrap}
 .plan-top .mini-cal-cell{padding:3px 2px}
