@@ -267,14 +267,11 @@ function ContentPlan({ items, allItems, shoots, summary, month, plan, canEdit, a
     <div className="plan-top">
       <section className="members-card"><div className="card-head"><h2>Участники · {monthLabel(month)}</h2></div>
         <div className="table-wrap"><table className="ntable members-table">
-          <thead><tr><th>Участник</th><th>План</th><th>Осталось</th></tr></thead>
+          <thead><tr><th>Участник</th><th>План</th><th>Доля</th><th>Осталось</th></tr></thead>
           <tbody>{summary.members.filter(m => m.target > 0 || m.shot > 0 || m.published > 0 || m.scheduled > 0).map(m => <tr key={m.member}>
             <td><span className="person"><i className="dot" style={{ background: color(m.member) }} />{m.member}</span></td>
-            <td>{m.target}</td><td><b>{m.remaining}</b></td></tr>)}</tbody>
+            <td>{m.target}</td><td className="share">{planTotal > 0 ? Math.round(m.target / planTotal * 100) + '%' : '—'}</td><td><b>{m.remaining}</b></td></tr>)}</tbody>
         </table></div>
-        {planTotal > 0 && <div className="plan-split" aria-label="Кто сколько выходит в этом месяце"><div className="split-bar">{planParts.map(p => <i key={p.member} style={{ flex: p.n, background: color(p.member) }} title={`${p.member}: ${p.n}`} />)}</div>
-          <ul className="split-legend">{planParts.map(p => <li key={p.member}><i className="dot" style={{ background: color(p.member) }} />{p.member} <b>{Math.round(p.n / planTotal * 100)}%</b> <small>{p.n}</small></li>)}</ul>
-        </div>}
       </section>
       <MiniCalendar month={month} allItems={allItems} today={today} members={summary.members.filter(m => m.target > 0 || m.published > 0 || m.scheduled > 0).map(m => m.member)} plan={plan} />
       <LeftCard month={month} allItems={allItems} targets={Object.fromEntries(summary.members.map(m => [m.member, m.target]))} />
