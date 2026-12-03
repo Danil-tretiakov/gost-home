@@ -371,3 +371,10 @@ button.tick:hover{border-color:var(--accent);background:var(--accent-soft)}butto
 .plan-top .members-card .share{color:var(--muted,#8a8a85)}
 /* side cards fill the row height: table rows spread out instead of leaving an empty block at the bottom */
 @media(min-width:1101px){.plan-top>.members-card{display:flex;flex-direction:column}.plan-top>.members-card>.table-wrap{flex:1;display:flex}.plan-top>.members-card>.table-wrap>table{height:100%}}
+/* Главная: the content-plan calendar, full width and larger */
+.home-cal .mini-cal{max-width:none}
+.home-cal .mini-cal-grid{gap:6px}
+.home-cal .mini-cal-cell{min-width:0;min-height:58px;padding:6px 7px;gap:3px}
+.home-cal .mini-cal-day{font-size:12px}
+.home-cal .mc-item{font-size:12px;line-height:18px;padding:0 6px;border-radius:4px;gap:5px}
+.home-cal .mc-item.planned{line-height:16px}

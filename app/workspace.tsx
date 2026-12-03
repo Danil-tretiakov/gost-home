@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { CalendarCheck, CalendarClock, Camera, CheckCheck, Clapperboard, FileText, Film, Flame, Hammer, Hourglass, PackageCheck, PenLine, TriangleAlert,  House, ListChecks, LogOut, PanelLeftClose, PanelLeftOpen, Plus, Search, type LucideIcon } from 'lucide-react';
+import { Camera, CheckCheck, Clapperboard, FileText, Film, Hammer, PackageCheck,  House, ListChecks, LogOut, PanelLeftClose, PanelLeftOpen, Plus, Search, type LucideIcon } from 'lucide-react';
 import Calendar from './calendar';
 import ContentDrawer from './content-drawer';
 import { SHOOT_TEAM } from '../lib/shoot-team';
@@ -8,9 +8,8 @@ import { allowedTransitions, CONTENT_STATUS_LABELS, CONTENT_TYPE_LABELS, type Co
 import { monthSummary } from '../lib/content-metrics';
 import { DEFAULT_PLAN, type PlanSettings } from '../lib/plan-settings';
 import { nextYoutubeDay, publishPlan } from '../lib/publish-plan';
-import { getUpcomingShoots, upcomingDayLabel } from '../lib/upcoming-shoots';
-import { newTaskDraft, TaskBoard, TaskDrawer, TaskRow, type TaskDraft } from './tasks';
-import { urgentTasks, type Task, type TaskFolder } from '../lib/tasks';
+import { newTaskDraft, TaskBoard, TaskDrawer, type TaskDraft } from './tasks';
+import { type Task, type TaskFolder } from '../lib/tasks';
 import { AiStudio, AutoplanPanel, BackupPanel, IntegrationsPanel } from './workspace-panels';
 import { api, bangkokToday, dayLabel, monthLabel, newContentDraft, type ClientAccess, type ContentDraft, type ContentItem, type Shoot, shiftMonth } from './workspace-types';
 import { TeamPanel } from './team-panel';
@@ -131,7 +130,7 @@ export default function Workspace({ access }: { access: ClientAccess }) {
         </header>
         {error && <div role="alert" className="error">{error} <button className="small" onClick={() => { setLoading(true); load(); }}>Повторить</button></div>}
         {loading ? <div className="skeleton" aria-busy="true">Загружаем…</div> :
-          section === 'home' ? <Home summary={summary} items={items} shoots={shoots} today={today} month={month} onOpen={open} onOpenShoot={id => { setOpenShootId(id); go('shoots'); }} onGo={go} taskList={ownsTasks ? tasks : null} onOpenTask={openTask} /> :
+          section === 'home' ? <Home summary={summary} items={items} shoots={shoots} today={today} month={month} plan={plan} onGo={go} /> :
           section === 'tasks' ? (ownsTasks ? <TaskBoard tasks={tasks} folders={taskFolders} shoots={shoots} items={items} onOpen={openTask} onSaved={upsertTask} onFolderSaved={upsertFolder} readOnly={!canEdit} /> : <div className="panel placeholder"><h2>Только для владельца</h2></div>) :
           section === 'content' ? <ContentPlan plan={plan} items={visible} allItems={items} shoots={shoots} summary={summary} month={month} setMonth={setMonth} canEdit={canEdit} access={access} onOpen={open} onReschedule={reschedule} onQuick={quickStatus} onAdd={() => setDrawer(newContentDraft({ plannedPublishDate: null }))} onReload={load} /> :
           section === 'approval' ? <Approval items={visible} shoots={shoots} canEdit={canEdit} summary={summary} month={month} onOpen={open} onReschedule={reschedule} onQuick={quickStatus} /> :
@@ -157,42 +156,20 @@ function titleOf(s: Section) {
 
 type Summary = ReturnType<typeof monthSummary>;
 
-const WHY_TONE: Record<string, string> = { 'Нужны правки': 'tone-red', 'Ждёт согласования': 'tone-blue', 'Слот не обеспечен': 'tone-amber' };
-
-function Home({ summary, items, shoots, today, month, onOpen, onOpenShoot, onGo, taskList, onOpenTask }: { summary: Summary; items: ContentItem[]; shoots: Shoot[]; today: string; month: string; onOpen: (i: ContentItem) => void; onOpenShoot: (id: string) => void; onGo: (s: Section) => void; taskList: Task[] | null; onOpenTask: (t: TaskDraft) => void }) {
-  const urgent = taskList ? urgentTasks(taskList) : [];
-  const upcomingShoots = getUpcomingShoots(shoots, new Date(), 3);
-  const upcomingPubs = items.filter(i => i.plannedPublishDate && i.plannedPublishDate >= today && i.productionStatus !== 'published' && i.productionStatus !== 'cancelled')
-    .sort((a, b) => a.plannedPublishDate!.localeCompare(b.plannedPublishDate!)).slice(0, 6);
-  const tasks = [
-    ...items.filter(i => i.productionStatus === 'awaiting_feedback' && i.reviewTurn === 'author').map(i => ({ i, why: 'Нужны правки' })),
-    ...items.filter(i => i.productionStatus === 'awaiting_feedback' && i.reviewTurn !== 'author').map(i => ({ i, why: 'Ждёт согласования' })),
-    ...summary.coverage.nextUncovered.filter(i => i.productionStatus === 'planned' || i.productionStatus === 'shot').slice(0, 3).map(i => ({ i: items.find(x => x.id === i.id)!, why: 'Слот не обеспечен' })),
-  ].filter(t => t.i).slice(0, 6);
+function Home({ summary, items, shoots, today, month, plan, onGo }: { summary: Summary; items: ContentItem[]; shoots: Shoot[]; today: string; month: string; plan: PlanSettings; onGo: (s: Section) => void }) {
+  const targets = Object.fromEntries(summary.members.map(m => [m.member, m.target]));
+  const left = leftRows(month, items, targets);
+  const toShoot = left.reduce((a, r) => a + r.left[0], 0), toEdit = left.reduce((a, r) => a + r.left[1], 0);
+  const weekEnd = new Date(Date.parse(today + 'T00:00:00Z') + 6 * 864e5).toISOString().slice(0, 10);
+  const weekShoots = shoots.filter(s => s.date >= today && s.date <= weekEnd && s.status !== 'Отменено' && s.status !== 'Перенесено').length;
   return <div className="home">
     <div className="kpis">
-      <Kpi icon={Film} tone="green" label={`Reels · ${monthLabel(month)}`} value={summary.reels.published} of={summary.reels.target} note={`запланировано ${summary.reels.scheduled}`} />
+      <Kpi icon={Film} tone="green" label={`Reels · ${monthLabel(month)}`} value={summary.reels.published} of={summary.reels.target} note={`запланировано ${summary.reels.scheduled}`} onClick={() => onGo('content')} />
       <Kpi icon={Hammer} tone="blue" label="В производстве" value={summary.inProduction} note={`${summary.awaitingFeedback} ждёт согласования · ${summary.changesRequested} на правках`} onClick={() => onGo('content')} />
       <Kpi icon={PackageCheck} tone="amber" label="Готовый запас" value={summary.readyStock} note={summary.coverage.upcomingSlots ? `обеспечено слотов подряд: ${summary.coverage.coveredSlots} из ${summary.coverage.upcomingSlots}` : 'будущих слотов нет'} onClick={() => onGo('content')} />
+      <Kpi icon={Camera} tone="red" label={`Осталось снять · ${monthLabel(month)}`} value={toShoot} note={`смонтировать ${toEdit} · съёмок на неделе ${weekShoots}`} onClick={() => onGo('shoots')} />
     </div>
-    {taskList && <section className={'panel home-tasks' + (urgent.length ? ' urgent' : '')}><div className="panel-head"><h2 className="ph"><span className="ic tone-red"><Flame size={16} aria-hidden /></span>Срочные задачи{urgent.length > 0 && <span className="count red">{urgent.length}</span>}</h2><button className="link-button" onClick={() => onGo('tasks')}>Задачник →</button></div>
-      {urgent.length ? <ul className="task-list compact">{urgent.map(t => <TaskRow key={t.id} t={t} links={{ shoot: shoots.find(s => s.id === t.shootId)?.title, content: items.find(i => i.id === t.contentId)?.title }} onOpen={() => onOpenTask({ ...t })} />)}</ul>
-        : <p className="hint">Просроченных, срочных и важных незавершённых задач нет.</p>}</section>}
-    <div className="home-grid">
-      <section className="panel"><h2 className="ph"><span className="ic tone-blue"><Camera size={16} aria-hidden /></span>Ближайшие съёмки</h2>
-        {upcomingShoots.length ? <ul className="rows">{upcomingShoots.map(s => <li key={s.id}><button className="row" onClick={() => onOpenShoot(s.id!)}>
-          <span className="row-date date-chip">{upcomingDayLabel(s.date, new Date())}<small>{s.time}</small></span><span className="row-main">{s.title}<small>{s.participants.join(' · ')}</small></span></button></li>)}</ul>
-          : <p className="hint">Запланированных съёмок нет.</p>}</section>
-      <section className="panel"><h2 className="ph"><span className="ic tone-green"><CalendarCheck size={16} aria-hidden /></span>Ближайшие публикации</h2>
-        {upcomingPubs.length ? <ul className="rows">{upcomingPubs.map(i => <li key={i.id}><button className="row" onClick={() => onOpen(i)}>
-          <span className="row-date date-chip">{dayLabel(i.plannedPublishDate!)}</span><span className="row-main">{i.title}<small>{i.primaryMember}{i.type === 'youtube' ? ' · YouTube' : ''}</small></span>
-          <span className={'pill s-' + i.productionStatus}>{CONTENT_STATUS_LABELS[i.productionStatus]}</span></button></li>)}</ul>
-          : <p className="hint">В контент-плане нет будущих дат. <button className="link-button" onClick={() => onGo('content')}>Открыть контент-план →</button></p>}</section>
-      <section className={'panel' + (tasks.length ? ' attn' : '')}><h2 className="ph"><span className="ic tone-amber"><TriangleAlert size={16} aria-hidden /></span>Требует действия{tasks.length > 0 && <span className="count amber">{tasks.length}</span>}</h2>
-        {tasks.length ? <ul className="rows">{tasks.map(({ i, why }) => <li key={i.id + why}><button className="row" onClick={() => onOpen(i)}>
-          <span className={'ic sm ' + WHY_TONE[why]}>{why === 'Нужны правки' ? <PenLine size={14} aria-hidden /> : why === 'Ждёт согласования' ? <Hourglass size={14} aria-hidden /> : <CalendarClock size={14} aria-hidden />}</span><span className="row-main">{i.title}<small title={why}>{[why === 'Слот не обеспечен' ? null : why, [i.primaryMember, ...i.participants].join(', '), i.plannedPublishDate ? 'публикация ' + dayLabel(i.plannedPublishDate) : null].filter(Boolean).join(' · ')}</small></span></button></li>)}</ul>
-          : <p className="hint">Срочных задач нет.</p>}</section>
-    </div>
+    <div className="home-cal"><MiniCalendar month={month} allItems={items} today={today} members={summary.members.filter(m => m.target > 0 || m.published > 0 || m.scheduled > 0).map(m => m.member)} plan={plan} /></div>
   </div>;
 }
 
@@ -293,14 +270,18 @@ const STAGE_RANK: Partial<Record<ContentStatus, number>> = { planned: 1, shot: 2
 const LEFT_STEPS = [{ label: 'Снять', rank: 2 }, { label: 'Монтаж', rank: 3 }] as const;
 
 /** «Осталось»: per actor, how many Reels of this month's plan still need a shoot and editing. Counts the month's published Reels and those scheduled in it. */
-function LeftCard({ month, allItems, targets }: { month: string; allItems: ContentItem[]; targets: Record<string, number> }) {
+function leftRows(month: string, allItems: ContentItem[], targets: Record<string, number>) {
   const mine = (m: string) => allItems.filter(i => i.type === 'reel' && i.primaryMember === m && i.productionStatus !== 'cancelled'
     && (i.productionStatus === 'published' ? (i.publishedAt ?? '').startsWith(month) : (i.plannedPublishDate ?? '').startsWith(month)));
-  const rows = Object.keys(targets).filter(m => (targets[m] ?? 0) > 0).map(m => {
+  return Object.keys(targets).filter(m => (targets[m] ?? 0) > 0).map(m => {
     const items = mine(m);
     const left = LEFT_STEPS.map(st => Math.max(0, targets[m] - items.filter(i => (STAGE_RANK[i.productionStatus] ?? 0) >= st.rank).length));
     return { m, left };
   });
+}
+
+function LeftCard({ month, allItems, targets }: { month: string; allItems: ContentItem[]; targets: Record<string, number> }) {
+  const rows = leftRows(month, allItems, targets);
   const total = LEFT_STEPS.map((_, k) => rows.reduce((a, r) => a + r.left[k], 0));
   return <section className="members-card left-card"><div className="card-head"><h2>Осталось · {monthLabel(month)}</h2>
     <span className="hint">До плана месяца</span></div>
