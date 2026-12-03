@@ -255,7 +255,7 @@ function ContentPlan({ items, allItems, shoots, summary, month, plan, canEdit, a
     </div>
 
     <div className="plan-bar">
-      <div className="plan-tools"><div className="seg">{(['all', 'reel', 'youtube'] as const).map(t => <button key={t} className={type === t ? 'on' : ''} onClick={() => setType(t)}>{t === 'all' ? 'Все' : CONTENT_TYPE_LABELS[t]}</button>)}</div>
+      <div className="plan-tools"><div className="seg">{(['all', 'reel'] as const).map(t => <button key={t} className={type === t ? 'on' : ''} onClick={() => setType(t)}>{t === 'all' ? 'Все' : CONTENT_TYPE_LABELS[t]}</button>)}</div>
         <button type="button" className={'ghost-btn ' + (showPublished ? 'on' : '')} onClick={() => setShowPublished(v => !v)}><CheckCheck size={14} />{showPublished ? 'К плану' : `Выложено · ${publishedList.length}`}</button></div>
     </div>
     <div className="who-chips" role="group" aria-label="Ведущий"><button type="button" className={'who-chip ' + (who === '' ? 'on' : '')} onClick={() => setWho('')}>Все ведущие</button>
