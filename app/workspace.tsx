@@ -251,7 +251,6 @@ function ContentPlan({ items, allItems, shoots, summary, month, plan, canEdit, a
   const shown = items.filter(i => (type === 'all' || i.type === type) && (!who || i.primaryMember === who));
   const today = bangkokToday();
   const ctx: RowCtx = { canEdit, today, shoots, onOpen, onReschedule, onQuick };
-  const shotTotal = summary.members.reduce((a, m) => a + m.shot, 0);
   // Month plan by lead: each member's monthly quota (the «План» column) as a share of all Reels.
   const planParts = summary.members.map(m => ({ member: m.member, n: m.target })).filter(p => p.n > 0);
   const planTotal = planParts.reduce((a, p) => a + p.n, 0);
@@ -266,13 +265,12 @@ function ContentPlan({ items, allItems, shoots, summary, month, plan, canEdit, a
   return <div className="content-plan">
     {autoplanOpen && <AutoplanPanel key={month} month={month} onClose={() => setAutoplanOpen(false)} onApplied={onReload} />}
     <div className="plan-top">
-      <section className="members-card"><div className="card-head"><h2>Участники · {monthLabel(month)}</h2>
-        <span className="hint">Снято {shotTotal} · выложено {summary.reels.published} из {summary.reels.target} Reels</span></div>
+      <section className="members-card"><div className="card-head"><h2>Участники · {monthLabel(month)}</h2></div>
         <div className="table-wrap"><table className="ntable members-table">
-          <thead><tr><th>Участник</th><th>План</th><th>Снято</th><th>Выложено</th><th>Осталось</th></tr></thead>
+          <thead><tr><th>Участник</th><th>План</th><th>Осталось</th></tr></thead>
           <tbody>{summary.members.filter(m => m.target > 0 || m.shot > 0 || m.published > 0 || m.scheduled > 0).map(m => <tr key={m.member}>
             <td><span className="person"><i className="dot" style={{ background: color(m.member) }} />{m.member}</span></td>
-            <td>{m.target}</td><td><b>{m.shot}</b></td><td><b>{m.published}</b></td><td>{m.remaining}</td></tr>)}</tbody>
+            <td>{m.target}</td><td><b>{m.remaining}</b></td></tr>)}</tbody>
         </table></div>
         {planTotal > 0 && <div className="plan-split" aria-label="Кто сколько выходит в этом месяце"><div className="split-bar">{planParts.map(p => <i key={p.member} style={{ flex: p.n, background: color(p.member) }} title={`${p.member}: ${p.n}`} />)}</div>
           <ul className="split-legend">{planParts.map(p => <li key={p.member}><i className="dot" style={{ background: color(p.member) }} />{p.member} <b>{Math.round(p.n / planTotal * 100)}%</b> <small>{p.n}</small></li>)}</ul>
