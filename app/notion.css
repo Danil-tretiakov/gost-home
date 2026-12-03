@@ -125,13 +125,13 @@ button.kpi:hover{background:#fbfbfa;border-color:#e3e2de}
 .members-card .members-table{font-size:12px}
 .members-card .members-table th,.members-card .members-table td{padding:4px 6px}
 .mini-cal{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:#fbfbfa;box-sizing:border-box}
-.mini-cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;margin-top:6px}
+.mini-cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin-top:6px}
 .cal-nav{display:flex;align-items:center;gap:2px}
 .cal-nav button{border:0;background:transparent;color:var(--muted);height:26px;min-width:26px;padding:0 6px;border-radius:6px;font-size:16px;line-height:1;cursor:pointer}
 .cal-nav button:hover{background:var(--hover);color:var(--ink)}
 .cal-nav .cal-today{font-size:12px}
 .mini-cal-wd{font-size:11px;color:var(--faint);text-align:center;padding-bottom:3px}
-.mini-cal-cell{border-radius:7px;padding:3px 4px;display:flex;flex-direction:column;gap:1px;background:#fff;border:1px solid var(--line-2)}
+.mini-cal-cell{min-width:0;overflow:hidden;border-radius:7px;padding:3px 4px;display:flex;flex-direction:column;gap:1px;background:#fff;border:1px solid var(--line-2)}
 .mini-cal-cell.empty{background:transparent;border-color:transparent}
 .mini-cal-cell.today{border-color:var(--ink);border-width:1.5px}
 .mini-cal-day{font-size:10px;color:var(--muted);line-height:12px}
@@ -358,4 +358,6 @@ button.tick:hover{border-color:var(--accent);background:var(--accent-soft)}butto
 .left-card tfoot td{border-top:1px solid var(--line);font-weight:600}
 .left-card>.hint{margin:8px 0 0;font-size:11px}
 /* «Осталось» sits right of the calendar when there is room, otherwise wraps below */
-@media(min-width:1101px){.plan-top{display:flex;flex-wrap:wrap}.plan-top>.members-card:first-child{flex:0 0 360px}.plan-top>.mini-cal{flex:1 1 400px;max-width:580px;min-width:0}.plan-top>.left-card{flex:0 1 300px;min-width:250px}}
+@media(min-width:1101px){.plan-top{display:flex;flex-wrap:wrap}.plan-top>.members-card:first-child{flex:0 0 360px}.plan-top>.mini-cal{flex:1 1 440px;max-width:580px;min-width:400px}.plan-top>.left-card{flex:1 1 280px;min-width:280px;max-width:380px}.plan-top>*{box-sizing:border-box}}
+.left-card .table-wrap{overflow-x:auto}
+.left-card .members-table th,.left-card .members-table td{white-space:nowrap}
