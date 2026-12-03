@@ -1,6 +1,6 @@
 import type { ContentStatus, ContentType } from './content-status';
 import { isShotStatus, PIPELINE } from './content-status';
-import type { PlanSettings } from './plan-settings';
+import { planForMonth, type PlanSettings } from './plan-settings';
 
 export type MetricItem = {
   id: string;
@@ -42,7 +42,8 @@ export type MemberRow = {
 export type Coverage = { coveredSlots: number; nextUncovered: MetricItem[]; upcomingSlots: number };
 
 /** Monthly figures for one month (YYYY-MM). Planned and published are never mixed; YouTube is counted separately. */
-export function monthSummary(items: MetricItem[], month: string, today: string, plan: PlanSettings) {
+export function monthSummary(items: MetricItem[], month: string, today: string, basePlan: PlanSettings) {
+  const plan = planForMonth(basePlan, month); // a Reels every day: 31-day months get one more (Марк)
   const reels = items.filter(i => i.type === 'reel');
   const youtube = items.filter(i => i.type === 'youtube');
   const publishedReels = reels.filter(i => i.productionStatus === 'published' && inMonth(i.publishedAt, month));

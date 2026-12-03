@@ -40,3 +40,16 @@ export function parsePlanSettings(input: unknown): PlanSettings | null {
 export function mergePlan(stored: unknown): PlanSettings {
   return parsePlanSettings(stored) ?? DEFAULT_PLAN;
 }
+
+/**
+ * The plan is set for a 30-day month, but a Reels goes out every calendar day (Данил, 3 Dec 2026: «считать по месяцам»).
+ * For a given month the total equals its number of days; the difference (+1 in 31-day months, −1/−2 in February) goes to Марк.
+ */
+export function planForMonth(plan: PlanSettings, month: string): PlanSettings {
+  const days = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
+  const sum = Object.values(plan.members).reduce((a, n) => a + n, 0);
+  const diff = days - sum;
+  if (!diff || !('Марк' in plan.members)) return plan;
+  const mark = Math.max(0, plan.members['Марк'] + diff);
+  return { ...plan, reelsPerMonth: plan.reelsPerMonth + (mark - plan.members['Марк']), members: { ...plan.members, 'Марк': mark } };
+}

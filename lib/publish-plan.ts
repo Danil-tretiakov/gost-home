@@ -1,4 +1,4 @@
-import type { PlanSettings } from './plan-settings';
+import { planForMonth, type PlanSettings } from './plan-settings';
 
 /**
  * Automatic Reels publishing schedule. Nobody types publish dates any more: every Reels item that is not published
@@ -70,7 +70,8 @@ export function publishPlan(items: ScheduleItem[], today: string, plan: PlanSett
   pinnedToday.sort((a, b) => READY.indexOf(a.productionStatus) - READY.indexOf(b.productionStatus) || a.id.localeCompare(b.id));
   for (const extra of pinnedToday.slice(1)) queue.set(extra.primaryMember, [extra, ...(queue.get(extra.primaryMember) ?? [])]);
 
-  const targets = plan.members;
+  const monthTargets = new Map<string, Record<string, number>>();
+  const targetsOf = (month: string) => { if (!monthTargets.has(month)) monthTargets.set(month, planForMonth(plan, month).members); return monthTargets.get(month)!; };
   const interval = Math.max(1, plan.yuliaIntervalDays);
   const slots: DaySlot[] = [];
   let prev: string | null = null;
@@ -100,6 +101,7 @@ export function publishPlan(items: ScheduleItem[], today: string, plan: PlanSett
       bump(p.primaryMember, n); prev = p.primaryMember;
       continue;
     }
+    const targets = targetsOf(month);
     const used = (m: string) => monthCount.get(month + '|' + m) ?? 0;
     const left = (m: string) => (targets[m] ?? 0) - used(m);
     let member: string | undefined;
@@ -108,10 +110,10 @@ export function publishPlan(items: ScheduleItem[], today: string, plan: PlanSett
     if (!member) {
       const len = daysIn(date);
       const cand = Object.keys(targets).filter(m => m !== YULIA && (targets[m] ?? 0) > 0 && left(m) > 0).map(m => {
-        // Spacing that still fits the rest of the month, so nobody is squeezed into back-to-back days at month end.
-        const ideal = Math.min(len / targets[m], (len - Number(date.slice(8)) + 1) / left(m));
+        // How far behind their even pace through the month the actor is (largest-remainder style), so quotas land evenly and nobody piles up at month end.
+        const day = Number(date.slice(8));
         const since = n - (last.get(m) ?? n - Math.ceil(len / targets[m]));
-        return { m, score: since / ideal, since };
+        return { m, score: targets[m] * day / len - used(m), since };
       }).sort((a, b) => b.score - a.score || b.since - a.since || a.m.localeCompare(b.m));
       member = (cand.find(c => c.m !== prev) ?? cand[0])?.m;
     }
