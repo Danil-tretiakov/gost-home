@@ -18,7 +18,7 @@ import { NotificationBell, type NoteItem } from './notifications';
 
 type Section = 'home' | 'tasks' | 'shoots' | 'content' | 'approval' | 'ai' | 'settings';
 const NAV: [Section, LucideIcon, string][] = [
-  ['home', House, 'Главная'], ['tasks', ListChecks, 'Задачник'], ['shoots', Clapperboard, 'Календарь съёмок'], ['content', FileText, 'Контент-план'],
+  ['home', House, 'Главная'], ['shoots', Clapperboard, 'Календарь съёмок'], ['content', FileText, 'Контент-план'], ['tasks', ListChecks, 'Задачник'],
 ];
 const color = (name: string) => SHOOT_TEAM.find(t => t[0] === name)?.[2] ?? '#889';
 
