@@ -221,11 +221,10 @@ const STAGE_SORT_ORDER: Record<string, number> = { planned: 0, shot: 1, editing:
 /** Контент-план: members card, a month calendar, and one flat sortable list of everything still in the pipeline — no month switcher, Данил found it confusing to keep searching across months. */
 function ContentPlan({ items, allItems, shoots, summary, month, plan, canEdit, access, onOpen, onReschedule, onQuick, onAdd, onReload }: { plan: PlanSettings; items: ContentItem[]; allItems: ContentItem[]; shoots: Shoot[]; summary: Summary; month: string; setMonth: (m: string) => void; canEdit: boolean; access: ClientAccess; onOpen: (i: ContentItem) => void; onReschedule: (i: ContentItem, d: string | null) => void; onQuick: (i: ContentItem, to: ContentStatus) => void; onAdd: () => void; onReload: () => void }) {
   const [autoplanOpen, setAutoplanOpen] = useState(false);
-  const [type, setType] = useState<'all' | 'reel' | 'youtube'>('all');
   const [who, setWho] = useState('');
   const [showPublished, setShowPublished] = useState(false);
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'status', dir: 1 });
-  const shown = items.filter(i => (type === 'all' || i.type === type) && (!who || i.primaryMember === who));
+  const shown = items.filter(i => !who || i.primaryMember === who); // YouTube is off for now (Данил, 3 Dec 2026): no type switch
   const today = bangkokToday();
   const ctx: RowCtx = { canEdit, today, shoots, onOpen, onReschedule, onQuick };
   // Month plan by lead: each member's monthly quota (the «План» column) as a share of all Reels.
@@ -255,8 +254,7 @@ function ContentPlan({ items, allItems, shoots, summary, month, plan, canEdit, a
     </div>
 
     <div className="plan-bar">
-      <div className="plan-tools"><div className="seg">{(['all', 'reel'] as const).map(t => <button key={t} className={type === t ? 'on' : ''} onClick={() => setType(t)}>{t === 'all' ? 'Все' : CONTENT_TYPE_LABELS[t]}</button>)}</div>
-        <button type="button" className={'ghost-btn ' + (showPublished ? 'on' : '')} onClick={() => setShowPublished(v => !v)}><CheckCheck size={14} />{showPublished ? 'К плану' : `Выложено · ${publishedList.length}`}</button></div>
+      <div className="plan-tools"><button type="button" className={'ghost-btn ' + (showPublished ? 'on' : '')} onClick={() => setShowPublished(v => !v)}><CheckCheck size={14} />{showPublished ? 'К плану' : `Выложено · ${publishedList.length}`}</button></div>
     </div>
     <div className="who-chips" role="group" aria-label="Ведущий"><button type="button" className={'who-chip ' + (who === '' ? 'on' : '')} onClick={() => setWho('')}>Все ведущие</button>
       {summary.members.filter(m => m.target > 0 || m.published > 0 || m.scheduled > 0).map(m => <button type="button" key={m.member} className={'who-chip ' + (who === m.member ? 'on' : '')} onClick={() => setWho(who === m.member ? '' : m.member)}><i className="dot" style={{ background: color(m.member) }} />{m.member}</button>)}</div>
@@ -402,7 +400,6 @@ function Settings({ plan, revision, canEdit, access, onReload, onSaved }: { plan
       <fieldset disabled={!canEdit || busy} className="edit-fields">
         <div className="fields">
           <label>Reels в месяц<input type="number" min={0} max={200} value={draft.reelsPerMonth} onChange={e => setDraft({ ...draft, reelsPerMonth: num(e.target.value) })} /></label>
-          <label>YouTube в месяц<input type="number" min={0} max={50} value={draft.youtubePerMonth} onChange={e => setDraft({ ...draft, youtubePerMonth: num(e.target.value) })} /></label>
         </div>
         <div className="member-targets">{SHOOT_TEAM.map(([name]) => <label key={name}><span><i className="dot" style={{ background: color(name) }} />{name}</span>
           <input type="number" min={0} max={200} value={draft.members[name] ?? 0} onChange={e => setDraft({ ...draft, members: { ...draft.members, [name]: num(e.target.value) } })} /></label>)}</div>

@@ -125,7 +125,7 @@ export default function ContentDrawer({ draft: initial, shoots, canEdit, canRevi
       <form onSubmit={save}>
         <fieldset disabled={!canEdit || busy} className="edit-fields">
           <div className="fields">
-            <label>Тип<select value={draft.type} onChange={e => setDraft({ ...draft, type: e.target.value as ContentDraft['type'] })}><option value="reel">Reels</option><option value="youtube">YouTube</option></select></label>
+            {draft.type === 'youtube' && <label>Тип<select value={draft.type} onChange={e => setDraft({ ...draft, type: e.target.value as ContentDraft['type'] })}><option value="reel">Reels</option><option value="youtube">YouTube</option></select></label>}
             {isNew && <label>Этап<select value={draft.productionStatus} onChange={e => setDraft({ ...draft, productionStatus: e.target.value as ContentStatus })}>
               {CONTENT_STATUSES.filter(s => s !== 'published' && s !== 'paused' && s !== 'cancelled' && s !== 'changes_requested').map(s => <option key={s} value={s}>{CONTENT_STATUS_LABELS[s]}</option>)}
             </select></label>}
