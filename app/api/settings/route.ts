@@ -4,6 +4,7 @@ import { appSettings } from '../../../db/schema';
 import { applySettingsSave } from '../../../lib/content-writes';
 import { currentEditor, forbidden, sameOrigin } from '../../../lib/actor';
 import { mergePlan, parsePlanSettings, PLAN_SETTINGS_KEY } from '../../../lib/plan-settings';
+import { resyncQuietly } from '../../../lib/resync';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +34,7 @@ export async function POST(req: Request) {
     const [before] = await db.select().from(appSettings).where(eq(appSettings.key, PLAN_SETTINGS_KEY)).limit(1);
     const applied = await applySettingsSave(getD1(), { key: PLAN_SETTINGS_KEY, value, revision, actor, before: before?.value ?? null });
     if (!applied) return Response.json({ error: 'Настройки уже изменены. Обновите страницу.' }, { status: 409 });
+    await resyncQuietly(actor); // new monthly targets change the rotation
     return Response.json({ plan, revision: revision + 1, isDefault: false });
   } catch {
     return Response.json({ error: 'Не удалось сохранить настройки' }, { status: 503 });
