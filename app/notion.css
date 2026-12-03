@@ -352,3 +352,10 @@ button.tick:hover{border-color:var(--accent);background:var(--accent-soft)}butto
 
 .event-sharing.top{border-top:0;border-bottom:1px solid #deddd9;margin:0 0 16px;padding:0 0 14px}
 
+
+.left-card .members-table td:not(:first-child),.left-card .members-table th:not(:first-child){text-align:center}
+.left-card td.left-done{color:#4f9a6a}
+.left-card tfoot td{border-top:1px solid var(--line);font-weight:600}
+.left-card>.hint{margin:8px 0 0;font-size:11px}
+/* «Осталось» sits right of the calendar when there is room, otherwise wraps below */
+@media(min-width:1101px){.plan-top{display:flex;flex-wrap:wrap}.plan-top>.members-card:first-child{flex:0 0 360px}.plan-top>.mini-cal{flex:1 1 400px;max-width:580px;min-width:0}.plan-top>.left-card{flex:0 1 300px;min-width:250px}}

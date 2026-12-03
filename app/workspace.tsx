@@ -279,6 +279,7 @@ function ContentPlan({ items, allItems, shoots, summary, month, plan, canEdit, a
         </div>}
       </section>
       <MiniCalendar month={month} allItems={allItems} today={today} members={summary.members.filter(m => m.target > 0 || m.published > 0 || m.scheduled > 0).map(m => m.member)} plan={plan} />
+      <LeftCard month={month} allItems={allItems} targets={Object.fromEntries(summary.members.map(m => [m.member, m.target]))} />
     </div>
 
     <div className="plan-bar">
@@ -290,6 +291,32 @@ function ContentPlan({ items, allItems, shoots, summary, month, plan, canEdit, a
     {sorted.length ? planTable(sorted, ctx, { sort, onSort }) : <p className="empty-line big">{showPublished ? 'Выложенных роликов пока нет.' : 'В работе ничего нет.'}</p>}
     {canEdit && <button className="add-row" onClick={() => onAdd()}><Plus size={14} /> Новый ролик</button>}
   </div>;
+}
+
+// How far each stage is along the way to publication: a script is written from «planned», shot from «shot», edited once it went to review.
+const STAGE_RANK: Partial<Record<ContentStatus, number>> = { planned: 1, shot: 2, editing: 2, awaiting_feedback: 3, changes_requested: 3, approved: 4, published: 5 };
+const LEFT_STEPS = [{ label: 'Сценарий', rank: 1 }, { label: 'Снять', rank: 2 }, { label: 'Монтаж', rank: 3 }] as const;
+
+/** «Осталось»: per actor, how many Reels of this month's plan still need a script, a shoot and editing. Counts the month's published Reels and those scheduled in it. */
+function LeftCard({ month, allItems, targets }: { month: string; allItems: ContentItem[]; targets: Record<string, number> }) {
+  const mine = (m: string) => allItems.filter(i => i.type === 'reel' && i.primaryMember === m && i.productionStatus !== 'cancelled'
+    && (i.productionStatus === 'published' ? (i.publishedAt ?? '').startsWith(month) : (i.plannedPublishDate ?? '').startsWith(month)));
+  const rows = Object.keys(targets).filter(m => (targets[m] ?? 0) > 0).map(m => {
+    const items = mine(m);
+    const left = LEFT_STEPS.map(st => Math.max(0, targets[m] - items.filter(i => (STAGE_RANK[i.productionStatus] ?? 0) >= st.rank).length));
+    return { m, left };
+  });
+  const total = LEFT_STEPS.map((_, k) => rows.reduce((a, r) => a + r.left[k], 0));
+  return <section className="members-card left-card"><div className="card-head"><h2>Осталось · {monthLabel(month)}</h2>
+    <span className="hint">До плана месяца</span></div>
+    <div className="table-wrap"><table className="ntable members-table">
+      <thead><tr><th>Актёр</th>{LEFT_STEPS.map(st => <th key={st.label}>{st.label}</th>)}</tr></thead>
+      <tbody>{rows.map(r => <tr key={r.m}><td><span className="person"><i className="dot" style={{ background: color(r.m) }} />{r.m}</span></td>
+        {r.left.map((n, k) => <td key={k} className={n ? '' : 'left-done'}>{n ? <b>{n}</b> : '✓'}</td>)}</tr>)}</tbody>
+      <tfoot><tr><td>Всего</td>{total.map((n, k) => <td key={k}><b>{n}</b></td>)}</tr></tfoot>
+    </table></div>
+    <p className="hint">Сколько роликов месяца ещё не дошли до этапа: сценарий написан, снято, смонтировано (отправлено на согласование).</p>
+  </section>;
 }
 
 /** Month grid of dots per actor, next to the members table — a quick visual of who publishes when. */
