@@ -315,7 +315,6 @@ function LeftCard({ month, allItems, targets }: { month: string; allItems: Conte
         {r.left.map((n, k) => <td key={k} className={n ? '' : 'left-done'}>{n ? <b>{n}</b> : '✓'}</td>)}</tr>)}</tbody>
       <tfoot><tr><td>Всего</td>{total.map((n, k) => <td key={k}><b>{n}</b></td>)}</tr></tfoot>
     </table></div>
-    <p className="hint">Сколько роликов месяца ещё не дошли до этапа: сценарий написан, снято, смонтировано (отправлено на согласование).</p>
   </section>;
 }
 
