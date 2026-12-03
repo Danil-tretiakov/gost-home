@@ -295,9 +295,9 @@ function ContentPlan({ items, allItems, shoots, summary, month, plan, canEdit, a
 
 // How far each stage is along the way to publication: a script is written from «planned», shot from «shot», edited once it went to review.
 const STAGE_RANK: Partial<Record<ContentStatus, number>> = { planned: 1, shot: 2, editing: 2, awaiting_feedback: 3, changes_requested: 3, approved: 4, published: 5 };
-const LEFT_STEPS = [{ label: 'Сценарий', rank: 1 }, { label: 'Снять', rank: 2 }, { label: 'Монтаж', rank: 3 }] as const;
+const LEFT_STEPS = [{ label: 'Снять', rank: 2 }, { label: 'Монтаж', rank: 3 }] as const;
 
-/** «Осталось»: per actor, how many Reels of this month's plan still need a script, a shoot and editing. Counts the month's published Reels and those scheduled in it. */
+/** «Осталось»: per actor, how many Reels of this month's plan still need a shoot and editing. Counts the month's published Reels and those scheduled in it. */
 function LeftCard({ month, allItems, targets }: { month: string; allItems: ContentItem[]; targets: Record<string, number> }) {
   const mine = (m: string) => allItems.filter(i => i.type === 'reel' && i.primaryMember === m && i.productionStatus !== 'cancelled'
     && (i.productionStatus === 'published' ? (i.publishedAt ?? '').startsWith(month) : (i.plannedPublishDate ?? '').startsWith(month)));
