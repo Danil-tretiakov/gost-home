@@ -358,6 +358,9 @@ button.tick:hover{border-color:var(--accent);background:var(--accent-soft)}butto
 .left-card tfoot td{border-top:1px solid var(--line);font-weight:600}
 .left-card>.hint{margin:8px 0 0;font-size:11px}
 /* «Осталось» sits right of the calendar when there is room, otherwise wraps below */
-@media(min-width:1101px){.plan-top{display:flex;flex-wrap:wrap}.plan-top>.members-card:first-child{flex:0 0 360px}.plan-top>.mini-cal{flex:1 1 440px;max-width:580px;min-width:400px}.plan-top>.left-card{flex:1 1 280px;min-width:280px;max-width:380px}.plan-top>*{box-sizing:border-box}}
+@media(min-width:1101px){.plan-top{display:flex;flex-wrap:wrap}.plan-top>.members-card:first-child{flex:0 0 240px}.plan-top>.mini-cal{flex:1 1 520px;max-width:720px;min-width:400px}.plan-top>.left-card{flex:0 0 240px}.plan-top>*{box-sizing:border-box}}
 .left-card .table-wrap{overflow-x:auto}
 .left-card .members-table th,.left-card .members-table td{white-space:nowrap}
+.plan-top .mini-cal-cell{padding:3px 2px}
+.plan-top .mc-item{padding:0 3px;gap:2px}
+.left-card .members-table th,.left-card .members-table td{padding:4px 5px}
