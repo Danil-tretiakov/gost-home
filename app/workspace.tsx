@@ -11,7 +11,7 @@ import { nextYoutubeDay, publishPlan } from '../lib/publish-plan';
 import { newTaskDraft, TaskBoard, TaskDrawer, type TaskDraft } from './tasks';
 import { type Task, type TaskFolder } from '../lib/tasks';
 import { AiStudio, AutoplanPanel, BackupPanel, IntegrationsPanel } from './workspace-panels';
-import { api, bangkokToday, dayLabel, monthLabel, newContentDraft, type ClientAccess, type ContentDraft, type ContentItem, type Shoot, shiftMonth } from './workspace-types';
+import { api, bangkokToday, dayLabel, defaultPublishedAt, monthLabel, newContentDraft, type ClientAccess, type ContentDraft, type ContentItem, type Shoot, shiftMonth } from './workspace-types';
 import { TeamPanel } from './team-panel';
 import { NotificationBell, type NoteItem } from './notifications';
 
@@ -86,7 +86,7 @@ export default function Workspace({ access }: { access: ClientAccess }) {
   }, [items, query]);
 
   async function quickStatus(item: ContentItem, to: ContentStatus) {
-    try { upsert(await api<ContentItem>('/api/content/status', { method: 'POST', json: { id: item.id, revision: item.revision, to, publishedAt: to === 'published' ? bangkokToday() : undefined } })); }
+    try { upsert(await api<ContentItem>('/api/content/status', { method: 'POST', json: { id: item.id, revision: item.revision, to, publishedAt: to === 'published' ? defaultPublishedAt(item) : undefined } })); }
     catch (e) { setError((e as Error).message); }
     void load(); // publishing moves the rotation: the server re-dated the rest
   }

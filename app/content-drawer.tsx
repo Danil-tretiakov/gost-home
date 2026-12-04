@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { SHOOT_TEAM } from '../lib/shoot-team';
 import { allowedTransitions, CONTENT_STATUSES, CONTENT_STATUS_LABELS, CONTENT_TYPE_LABELS, type ContentStatus } from '../lib/content-status';
-import { api, bangkokToday, type ContentDraft, type ContentItem, type Shoot } from './workspace-types';
+import { api, bangkokToday, defaultPublishedAt, type ContentDraft, type ContentItem, type Shoot } from './workspace-types';
 
 type Version = { id: string; number: number; driveUrl: string; note: string; createdAt: string; createdBy: string };
 type Comment = { id: string; versionId: string | null; kind: 'comment' | 'approved' | 'changes_requested'; body: string; actor: string; at: string };
@@ -28,7 +28,7 @@ export default function ContentDrawer({ draft: initial, shoots, canEdit, canRevi
   const [history, setHistory] = useState<StatusEvent[] | null>(initial.revision === undefined ? [] : null);
   const [pending, setPending] = useState<ContentStatus | null>(null);
   const [comment, setComment] = useState('');
-  const [publishedAt, setPublishedAt] = useState(bangkokToday());
+  const [publishedAt, setPublishedAt] = useState(defaultPublishedAt(initial));
   const [versions, setVersions] = useState<{ versions: Version[]; comments: Comment[] } | null>(null);
   const [versionsTick, setVersionsTick] = useState(0);
   const isNew = draft.revision === undefined;

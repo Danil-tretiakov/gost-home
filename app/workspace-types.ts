@@ -18,6 +18,15 @@ export type ContentDraft = Omit<ContentItem, 'revision' | 'createdAt' | 'created
 };
 
 export const bangkokToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+/**
+ * Default publication date when a Reels is marked «Выложено»: its planned day if that day has already passed
+ * (it was posted on schedule and is only being marked now), otherwise today. Stamping today on an overdue item moved it
+ * to the wrong day, left its real day empty and shifted everyone's rotation (4 Dec 2026, «Обзор виллы Киара»).
+ */
+export const defaultPublishedAt = (item: { plannedPublishDate?: string | null }) => {
+  const today = bangkokToday();
+  return item.plannedPublishDate && item.plannedPublishDate < today ? item.plannedPublishDate : today;
+};
 
 export function newContentDraft(partial: Partial<ContentDraft> = {}): ContentDraft {
   return {
