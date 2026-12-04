@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { SHOOT_TEAM } from '../lib/shoot-team';
 import { allowedTransitions, CONTENT_STATUSES, CONTENT_STATUS_LABELS, CONTENT_TYPE_LABELS, type ContentStatus } from '../lib/content-status';
-import { api, bangkokToday, type ContentDraft, type ContentItem, type Shoot } from './workspace-types';
+import { api, bangkokToday, defaultPublishedAt, type ContentDraft, type ContentItem, type Shoot } from './workspace-types';
 
 type Version = { id: string; number: number; driveUrl: string; note: string; createdAt: string; createdBy: string };
 type Comment = { id: string; versionId: string | null; kind: 'comment' | 'approved' | 'changes_requested'; body: string; actor: string; at: string };
@@ -18,17 +18,19 @@ type Props = {
   autoDate?: (d: ContentDraft) => string | null;
   /** After a new item is created: start the next script for the same shoot and lead. */
   onAddAnother?: (saved: ContentItem) => void;
+  /** Open with this stage change already started (the table's «Выложено» opens here so the date can be chosen). */
+  startPending?: ContentStatus;
 };
 
 /** One editor for a Reels/YouTube item, used from every section so all of them show the same record. */
-export default function ContentDrawer({ draft: initial, shoots, canEdit, canReview = canEdit, canReadInternal = canEdit, onClose, onSaved, onOpenShoot, autoDate, onAddAnother }: Props) {
+export default function ContentDrawer({ draft: initial, shoots, canEdit, canReview = canEdit, canReadInternal = canEdit, onClose, onSaved, onOpenShoot, autoDate, onAddAnother, startPending }: Props) {
   const [draft, setDraft] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [history, setHistory] = useState<StatusEvent[] | null>(initial.revision === undefined ? [] : null);
-  const [pending, setPending] = useState<ContentStatus | null>(null);
+  const [pending, setPending] = useState<ContentStatus | null>(startPending ?? null);
   const [comment, setComment] = useState('');
-  const [publishedAt, setPublishedAt] = useState(bangkokToday());
+  const [publishedAt, setPublishedAt] = useState(initial.publishedAt ?? defaultPublishedAt(initial));
   const [versions, setVersions] = useState<{ versions: Version[]; comments: Comment[] } | null>(null);
   const [versionsTick, setVersionsTick] = useState(0);
   const isNew = draft.revision === undefined;
@@ -113,12 +115,13 @@ export default function ContentDrawer({ draft: initial, shoots, canEdit, canRevi
           </select>
           {draft.productionStatus === 'awaiting_feedback' && latest && <span className={'turn-badge ' + (needsNewVersion ? 'turn-author' : 'turn-reviewer')}>{needsNewVersion ? 'Ждём от автора' : 'Ждёт решения'}</span>}
           {draft.publishedAt && <small>опубликовано {new Date(draft.publishedAt + 'T12:00').toLocaleDateString('ru')}</small>}
+          {canEdit && draft.productionStatus === 'published' && !pending && <button type="button" className="link-button" disabled={busy} onClick={() => { setPublishedAt(draft.publishedAt ?? defaultPublishedAt(draft)); setPending('published'); }}>Изменить дату</button>}
         </div>
         {pending && <div className="status-confirm">
           {pending === 'published' && <label>Фактическая дата публикации<input type="date" value={publishedAt} max={bangkokToday()} onChange={e => setPublishedAt(e.target.value)} /></label>}
           <label>Комментарий (необязательно)<textarea rows={3} maxLength={5000} value={comment} onChange={e => setComment(e.target.value)} /></label>
           <div className="row-actions"><button type="button" onClick={() => setPending(null)}>Отмена</button>
-            <button type="button" className="primary" disabled={busy} onClick={() => changeStatus(pending)}>{transitionLabel(draft.productionStatus, pending)}</button></div>
+            <button type="button" className="primary" disabled={busy} onClick={() => changeStatus(pending)}>{draft.productionStatus === pending ? 'Сохранить дату' : transitionLabel(draft.productionStatus, pending)}</button></div>
         </div>}
       </section>}
 
