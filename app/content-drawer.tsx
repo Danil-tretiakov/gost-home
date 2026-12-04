@@ -30,6 +30,7 @@ export default function ContentDrawer({ draft: initial, shoots, canEdit, canRevi
   const [history, setHistory] = useState<StatusEvent[] | null>(initial.revision === undefined ? [] : null);
   const [pending, setPending] = useState<ContentStatus | null>(startPending ?? null);
   const [comment, setComment] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [publishedAt, setPublishedAt] = useState(initial.publishedAt ?? defaultPublishedAt(initial));
   const [versions, setVersions] = useState<{ versions: Version[]; comments: Comment[] } | null>(null);
   const [versionsTick, setVersionsTick] = useState(0);
@@ -148,7 +149,9 @@ export default function ContentDrawer({ draft: initial, shoots, canEdit, canRevi
         </fieldset>
         {error && <p role="alert" className="error">{error}</p>}
         {created && onAddAnother && <div className="added-banner"><span>✓ Ролик добавлен</span><button type="button" className="primary" onClick={() => onAddAnother(draft as ContentItem)}>＋ Ещё сценарий</button></div>}
-        {canEdit && <div className="form-actions"><button type="button" disabled={busy} onClick={onClose}>Закрыть</button><button className="primary" disabled={busy}>{busy ? 'Сохраняем…' : isNew ? 'Создать ролик' : 'Сохранить'}</button></div>}
+        {canEdit && <div className="form-actions">{!isNew && draft.productionStatus !== 'cancelled' && (confirmDelete
+          ? <><span className="hint">Ролик пропадёт из плана и календаря.</span><button type="button" disabled={busy} onClick={() => setConfirmDelete(false)}>Не удалять</button><button type="button" className="danger" disabled={busy} onClick={async () => { await changeStatus('cancelled'); onClose(); }}>Да, удалить</button></>
+          : <button type="button" className="danger" disabled={busy} onClick={() => setConfirmDelete(true)}>Удалить ролик</button>)}<button type="button" disabled={busy} onClick={onClose}>Закрыть</button><button className="primary" disabled={busy}>{busy ? 'Сохраняем…' : isNew ? 'Создать ролик' : 'Сохранить'}</button></div>}
       </form>
 
       {!isNew && <section className="history" aria-label="История">

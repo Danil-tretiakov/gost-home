@@ -37,7 +37,8 @@ export function isContentStatus(value: unknown): value is ContentStatus {
 }
 
 export function canTransition(from: ContentStatus, to: ContentStatus): boolean {
-  return from === to || allowedTransitions(from).includes(to);
+  // «Удалить ролик» moves it to cancelled from any stage: it disappears from the plan, calendar and counts, the row stays for history.
+  return from === to || to === 'cancelled' || allowedTransitions(from).includes(to);
 }
 
 export const CONTENT_TYPES = ['reel', 'youtube'] as const;
