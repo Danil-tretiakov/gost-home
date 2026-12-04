@@ -11,7 +11,7 @@ import { nextYoutubeDay, publishPlan } from '../lib/publish-plan';
 import { newTaskDraft, TaskBoard, TaskDrawer, type TaskDraft } from './tasks';
 import { type Task, type TaskFolder } from '../lib/tasks';
 import { AiStudio, AutoplanPanel, BackupPanel, IntegrationsPanel } from './workspace-panels';
-import { api, bangkokToday, dayLabel, defaultPublishedAt, monthLabel, newContentDraft, type ClientAccess, type ContentDraft, type ContentItem, type Shoot, shiftMonth } from './workspace-types';
+import { api, bangkokToday, dayLabel, monthLabel, newContentDraft, type ClientAccess, type ContentDraft, type ContentItem, type Shoot, shiftMonth } from './workspace-types';
 import { TeamPanel } from './team-panel';
 import { NotificationBell, type NoteItem } from './notifications';
 
@@ -35,6 +35,7 @@ export default function Workspace({ access }: { access: ClientAccess }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [drawer, setDrawer] = useState<ContentDraft | null>(null);
+  const [drawerPending, setDrawerPending] = useState<ContentStatus | undefined>(undefined);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [taskFolders, setTaskFolders] = useState<TaskFolder[]>([]);
   const [taskDraft, setTaskDraft] = useState<TaskDraft | null>(null);
@@ -86,7 +87,9 @@ export default function Workspace({ access }: { access: ClientAccess }) {
   }, [items, query]);
 
   async function quickStatus(item: ContentItem, to: ContentStatus) {
-    try { upsert(await api<ContentItem>('/api/content/status', { method: 'POST', json: { id: item.id, revision: item.revision, to, publishedAt: to === 'published' ? defaultPublishedAt(item) : undefined } })); }
+    // «Выложено» needs the real publication day: open the card with the date field instead of stamping a date.
+    if (to === 'published') { setDrawerPending('published'); setDrawer({ ...item }); return; }
+    try { upsert(await api<ContentItem>('/api/content/status', { method: 'POST', json: { id: item.id, revision: item.revision, to } })); }
     catch (e) { setError((e as Error).message); }
     void load(); // publishing moves the rotation: the server re-dated the rest
   }
@@ -138,7 +141,7 @@ export default function Workspace({ access }: { access: ClientAccess }) {
           <Settings key={planRevision} plan={plan} revision={planRevision} canEdit={canEdit} access={access} onReload={load} onSaved={(p, r) => { setPlan(p); setPlanRevision(r); }} />}
       </main>}
 
-    {drawer && <ContentDrawer key={drawer.id} draft={drawer} shoots={shoots} canEdit={canEdit} canReview={caps.review} canReadInternal={internal} autoDate={d => d.type === 'youtube' ? nextYoutubeDay(items, today) : null} onAddAnother={s => setDrawer(newContentDraft({ shootId: s.shootId, primaryMember: s.primaryMember, participants: s.participants, type: s.type, places: s.places }))} onClose={() => setDrawer(null)} onSaved={item => { upsert(item); void load(); }}
+    {drawer && <ContentDrawer key={drawer.id} draft={drawer} startPending={drawerPending} shoots={shoots} canEdit={canEdit} canReview={caps.review} canReadInternal={internal} autoDate={d => d.type === 'youtube' ? nextYoutubeDay(items, today) : null} onAddAnother={s => setDrawer(newContentDraft({ shootId: s.shootId, primaryMember: s.primaryMember, participants: s.participants, type: s.type, places: s.places }))} onClose={() => { setDrawer(null); setDrawerPending(undefined); }} onSaved={item => { upsert(item); setDrawerPending(undefined); void load(); }}
       onOpenShoot={id => { setDrawer(null); setOpenShootId(id); go('shoots'); }} />}
     {taskDraft && <TaskDrawer key={taskDraft.id + (taskDraft.revision ?? 'new')} draft={taskDraft} folders={taskFolders} shoots={shoots} items={items} readOnly={!canEdit} onClose={() => setTaskDraft(null)} onSaved={upsertTask}
       onOpenShoot={id => { setTaskDraft(null); setDrawer(null); setOpenShootId(id); go('shoots'); }} onOpenContent={item => { setTaskDraft(null); open(item); }} />}
