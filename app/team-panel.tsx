@@ -63,7 +63,7 @@ export function TeamPanel({ access }: { access: ClientAccess }) {
     {draft && data && <form className="edit-fields team-form" onSubmit={save}>
       <div className="fields two">
         <label>Имя<input required maxLength={100} value={draft.displayName} onChange={e => setDraft({ ...draft, displayName: e.target.value })} /></label>
-        <label>Участник команды (свои уведомления первыми)<select value={draft.memberName} onChange={e => setDraft({ ...draft, memberName: e.target.value })}>
+        <label>Участник команды<select value={draft.memberName} onChange={e => setDraft({ ...draft, memberName: e.target.value })}>
           <option value="">Не связан</option>{SHOOT_TEAM.map(([n]) => <option key={n}>{n}</option>)}</select></label>
       </div>
       <label>Почта, с которой человек входит в Sites (необязательно)<input type="email" maxLength={254} placeholder="Оставьте пустым, если адрес не подтверждён" value={draft.email} onChange={e => setDraft({ ...draft, email: e.target.value })} /></label>

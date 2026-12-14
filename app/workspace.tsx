@@ -11,7 +11,6 @@ import { nextYoutubeDay, publishPlan } from '../lib/publish-plan';
 import { AiStudio, AutoplanPanel, BackupPanel, IntegrationsPanel } from './workspace-panels';
 import { api, bangkokToday, dayLabel, monthLabel, newContentDraft, type ClientAccess, type ContentDraft, type ContentItem, type Shoot, shiftMonth } from './workspace-types';
 import { TeamPanel } from './team-panel';
-import { NotificationBell, type NoteItem } from './notifications';
 
 type Section = 'home' | 'shoots' | 'content' | 'approval' | 'ai' | 'settings';
 const NAV: [Section, LucideIcon, string][] = [
@@ -56,12 +55,6 @@ export default function Workspace({ access }: { access: ClientAccess }) {
   }, [load]);
   const go = (s: Section) => { if (s === 'home') history.pushState(null, '', location.pathname); else location.hash = s; window.dispatchEvent(new HashChangeEvent('hashchange')); };
 
-  function openNote(n: NoteItem) {
-    const id = n.target.id;
-    if (n.target.type === 'content') { const c = items.find(x => x.id === id); if (c) open(c); }
-    else if (n.target.type === 'shoot' && id) { setOpenShootId(id); go('shoots'); }
-    else go(n.target.type === 'ai' ? 'ai' : 'settings');
-  }
   const upsert = (item: ContentItem) => setItems(v => [...v.filter(x => x.id !== item.id), item]);
   const open = (item: ContentItem) => setDrawer({ ...item });
   const today = bangkokToday();
@@ -97,7 +90,6 @@ export default function Workspace({ access }: { access: ClientAccess }) {
       <nav aria-label="Разделы">{NAV.map(([key, NavIcon, label]) => <button key={key} className={'nav ' + (section === key ? 'active' : '')} aria-current={section === key ? 'page' : undefined} onClick={() => go(key)} title={label}>
         <span className="nav-icon" aria-hidden><NavIcon size={17} strokeWidth={1.8} /></span><span className="nav-label">{label}</span>
         {key === 'approval' && summary.awaitingFeedback > 0 && <em>{summary.awaitingFeedback}</em>}</button>)}</nav>
-      {internal && <NotificationBell refreshKey={items.length} onOpen={openNote} />}
       {access.email && <div className="side-bottom"><span className="me" title={access.email}><span className="avatar-s" aria-hidden>{(access.memberName ?? access.name ?? access.email)[0].toUpperCase()}</span><span className="nav-label">{access.roleLabel ?? 'Без роли'}</span></span>
         {access.canSignOut && <button className="icon-btn signout" aria-label="Выйти" title="Выйти" onClick={signOut}><LogOut size={15} /></button>}</div>}
     </aside>

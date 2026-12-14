@@ -15,7 +15,7 @@ export const ROLE_HINTS: Record<Role, string> = {
 };
 
 export type Caps = {
-  /** Read internal data: edit links, versions, history, AI projects, notifications. */
+  /** Read internal data: edit links, versions, history, AI projects. */
   internal: boolean;
   /** Create and change shoots, content, AI, plan settings. */
   edit: boolean;

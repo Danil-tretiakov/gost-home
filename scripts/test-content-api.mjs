@@ -137,6 +137,9 @@ assert.equal(dryLegacy.status, 200); assert.equal(dryLegacy.data.report[0].exist
 assert.equal((await fetch(BASE + '/api/tasks', { headers: H })).status, 404, 'task API removed');
 assert.equal((await fetch(BASE + '/api/tasks/folders', { headers: H })).status, 404, 'task folders API removed');
 assert.ok(Array.isArray(backup.tables.tasks) && Array.isArray(backup.tables.task_folders), 'old tasks and folders stay in the full export');
+// «Уведомления» removed from the site (14 Dec 2026): no API any more; the old read marks stay in the full export.
+assert.equal((await fetch(BASE + '/api/notifications', { headers: H })).status, 404, 'notifications API removed');
+assert.ok(Array.isArray(backup.tables.notification_reads), 'old read marks stay in the full export');
 
 
 // v28 roles: access only through an ACTIVE team entry whose email equals the Sites identity. Local test addresses only.
@@ -169,7 +172,6 @@ assert.ok(anonShoots.every(s => s.notes === '' && s.project === ''), 'shoot note
 assert.ok((await call('/api/shoots')).data.some(s => s.project || s.notes) || true);
 const anonItem = (await call('/api/content', undefined, {})).data.find(i => i.id === id);
 assert.deepEqual([anonItem.description, anonItem.places.length, anonItem.createdBy, anonItem.responsible], ['', 0, '', null]);
-assert.equal((await call('/api/notifications', undefined, {})).status, 403);
 // Viewer: reads internal data, changes nothing.
 assert.equal((await call('/api/me', undefined, as(E('viewer')))).data.role, 'viewer');
 assert.equal((await call('/api/content', undefined, as(E('viewer')))).data.find(i => i.id === id).places.length > 0, true, 'viewer sees internal fields');
@@ -181,7 +183,6 @@ assert.equal((await call('/api/backup', undefined, as(E('viewer')))).status, 403
 assert.equal((await call('/api/integrations', undefined, as(E('viewer')))).status, 403);
 assert.equal((await call('/api/ai', undefined, as(E('viewer')))).status, 200, 'viewer reads AI projects');
 assert.equal((await call('/api/ai', { action: 'project.create', title: 'x' }, as(E('viewer')))).status, 403);
-assert.equal((await call('/api/notifications', undefined, as(E('viewer')))).status, 200);
 // Reviewer: decides on items waiting for feedback, nothing else.
 const rid = crypto.randomUUID();
 const rItem = (await call('/api/content', { ...draft, id: rid, title: 'Тест: согласование руководителем', plannedPublishDate: '2026-11-28', productionStatus: 'shot' })).data;
@@ -194,12 +195,6 @@ cur = (await call('/api/content/status', { id: rid, revision: cur.revision, to: 
 assert.equal(cur.productionStatus, 'awaiting_feedback');
 assert.equal((await call('/api/content/feedback', { contentId: rid, body: 'Посмотрел', versionId: null }, as(E('viewer')))).status, 403, 'viewer cannot comment');
 assert.equal((await call('/api/content/feedback', { contentId: rid, body: 'Посмотрел, ок', versionId: null }, as(E('reviewer')))).status, 201, 'reviewer comments');
-const notesR = (await call('/api/notifications', undefined, as(E('reviewer')))).data;
-assert.ok(notesR.items.some(n => n.key.startsWith('content-awaiting:' + rid) && n.mine), 'reviewer is notified, marked as theirs (Андрей)');
-const nk = notesR.items.find(n => n.key.startsWith('content-awaiting:' + rid)).key;
-assert.equal((await call('/api/notifications', { keys: [nk] }, as(E('reviewer')))).status, 200);
-assert.equal((await call('/api/notifications', undefined, as(E('reviewer')))).data.items.find(n => n.key === nk).read, true, 'read mark is per user');
-assert.equal((await call('/api/notifications', undefined, as(E('viewer')))).data.items.some(n => n.key === nk), false, 'viewer does not get approval items');
 const approved = await call('/api/content/status', { id: rid, revision: cur.revision, to: 'approved' }, as(E('reviewer')));
 assert.equal(approved.status, 200); assert.equal(approved.data.productionStatus, 'approved');
 assert.equal((await call('/api/content/status', { id: rid, revision: approved.data.revision, to: 'published', publishedAt: '2026-11-19' }, as(E('reviewer')))).status, 403, 'reviewer cannot mark publication');
@@ -219,7 +214,7 @@ assert.equal((await call('/api/finance', undefined, as(E('finviewer')))).status,
 const vSeen = (await call("/api/team")).data.members.find(m => m.id === viewer.id);
 assert.ok(vSeen.firstSeenAt, 'Sites sign-in with the address is recorded');
 await call("/api/team", { action: "disable", id: vSeen.id, revision: vSeen.revision });
-assert.equal((await call('/api/notifications', undefined, as(E('viewer')))).status, 403, 'disabled: no access');
+assert.equal((await call('/api/ai', undefined, as(E('viewer')))).status, 403, 'disabled: no access');
 assert.equal((await call('/api/me')).data.role, 'owner', 'owner unaffected');
 // A team name alone does not give access.
 assert.equal((await call('/api/me', undefined, as('liza-' + tag + '@test.local'))).data.caps.internal, false);
@@ -283,4 +278,4 @@ assert.equal((await call('/api/finance', { action: 'reels.save', store: rp0.data
 
 const after = JSON.stringify((await call('/api/shoots')).data.map(s => [s.id, s.revision]).sort());
 assert.equal(after, before, 'shoots untouched by content work');
-console.log('PASS: auth/origin, idempotent create, concurrent edit 409, versions and re-approval, public read without edit links, publication date required, history, settings revision, finance (403, tariffs, no double accrual, partial and voided payments), honest integrations, AI manual mode, backup/restore, task API removed (old rows kept in export), roles (invited/viewer/reviewer/finance/admin/disabled, owner fixed), public read trimmed, notifications, private files with SSRF guard, reel pay counter (finance only, 409), shoots untouched');
+console.log('PASS: auth/origin, idempotent create, concurrent edit 409, versions and re-approval, public read without edit links, publication date required, history, settings revision, finance (403, tariffs, no double accrual, partial and voided payments), honest integrations, AI manual mode, backup/restore, task API removed (old rows kept in export), roles (invited/viewer/reviewer/finance/admin/disabled, owner fixed), public read trimmed, notifications API removed (read marks kept in export), private files with SSRF guard, reel pay counter (finance only, 409), shoots untouched');
