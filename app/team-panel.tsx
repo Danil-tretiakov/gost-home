@@ -41,7 +41,7 @@ export function TeamPanel({ access }: { access: ClientAccess }) {
 
   return <section className="panel team"><div className="panel-head"><h2>Команда и доступ</h2>
     {!draft && <button className="small" onClick={() => setDraft(blank())}>＋ Подготовить доступ</button>}</div>
-    <p className="hint">Роль действует, только когда человек входит через Sites с этой же почтой и запись включена. Назначение ответственным в задачах доступа не даёт. Настройки доступа самого Sites здесь не меняются: если сайт закрыт, человека нужно отдельно пустить в Sites.</p>
+    <p className="hint">Роль действует, только когда человек входит через Sites с этой же почтой и запись включена. Назначение ответственным за ролик доступа не даёт. Настройки доступа самого Sites здесь не меняются: если сайт закрыт, человека нужно отдельно пустить в Sites.</p>
     {error && <p role="alert" className="error">{error}</p>}
     {data && <ul className="ledger team-list">
       <li><span className="grow"><b>Владелец</b><small> · {data.owner.email}</small></span><span className="pill s-approved">Полный доступ, всегда</span></li>
@@ -63,7 +63,7 @@ export function TeamPanel({ access }: { access: ClientAccess }) {
     {draft && data && <form className="edit-fields team-form" onSubmit={save}>
       <div className="fields two">
         <label>Имя<input required maxLength={100} value={draft.displayName} onChange={e => setDraft({ ...draft, displayName: e.target.value })} /></label>
-        <label>Участник команды (для «мои задачи»)<select value={draft.memberName} onChange={e => setDraft({ ...draft, memberName: e.target.value })}>
+        <label>Участник команды (свои уведомления первыми)<select value={draft.memberName} onChange={e => setDraft({ ...draft, memberName: e.target.value })}>
           <option value="">Не связан</option>{SHOOT_TEAM.map(([n]) => <option key={n}>{n}</option>)}</select></label>
       </div>
       <label>Почта, с которой человек входит в Sites (необязательно)<input type="email" maxLength={254} placeholder="Оставьте пустым, если адрес не подтверждён" value={draft.email} onChange={e => setDraft({ ...draft, email: e.target.value })} /></label>

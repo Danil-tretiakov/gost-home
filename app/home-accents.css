@@ -56,3 +56,18 @@
 .script-card .script-actions{display:flex;gap:8px;padding:0 14px 14px}
 .script-card .script-actions button{border:1px solid rgba(76,195,138,.5);background:rgba(76,195,138,.12);color:#4cc38a;border-radius:8px;padding:7px 14px;font-size:13px;cursor:pointer}
 .script-card .script-actions button:hover{background:rgba(76,195,138,.2)}
+
+/* Подписка календаря на все съёмки */
+.shoots-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.feed-open{display:inline-flex;align-items:center;gap:6px}
+.feed-modal{width:min(520px,100%)}
+.feed-lead{margin:0 0 16px;font-size:14px;line-height:1.6;color:var(--ink-2)}
+.feed-actions{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.feed-actions a.button,.feed-actions button{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:8px 14px;font-size:13px;border-radius:7px;text-decoration:none}
+.feed-manual{display:block;font-size:12px;color:var(--muted);margin:0 0 12px}
+.feed-manual input{display:block;width:100%;margin-top:6px;font-size:12px}
+.feed-notes{margin:0 0 12px;padding-left:18px;font-size:12px;line-height:1.6;color:var(--muted)}
+.feed-notes li{margin:0 0 6px}
+.feed-status{margin:10px 0 0;font-size:12px;color:var(--g-700)}
+.feed-status:empty{display:none}
+@media(max-width:560px){.feed-actions a.button,.feed-actions button{flex:1 1 100%}}

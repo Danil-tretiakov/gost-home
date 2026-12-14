@@ -231,7 +231,10 @@ export const integrationConnections = sqliteTable('integration_connections', {
  updatedAt: text('updated_at').notNull(),
 });
 
-/** Internal task board (Задачник). Editors only; never part of public reads. Archive instead of delete. */
+/**
+ * Former task board (Задачник). Removed from the site on 14 Dec 2026 (Данил: «не нужен»): no page, API or notifications.
+ * The table and its rows are kept untouched and stay in the full backup; nothing reads or writes them any more.
+ */
 export const tasks = sqliteTable('tasks', {
  id: text('id').primaryKey(),
  title: text('title').notNull(),
@@ -254,7 +257,7 @@ export const tasks = sqliteTable('tasks', {
  revision: integer('revision').notNull().default(1),
 }, t => [index('tasks_status_idx').on(t.status, t.dueDate), index('tasks_shoot_idx').on(t.shootId), index('tasks_content_idx').on(t.contentId)]);
 
-/** Folders of the planner (Задачник), like pages in Notes. Archiving a folder hides it; its tasks then show as «Без папки». Nothing is deleted. */
+/** Folders of the former task board (Задачник, removed from the site 14 Dec 2026). Kept with their rows, like `tasks`. */
 export const taskFolders = sqliteTable('task_folders', {
  id: text('id').primaryKey(),
  name: text('name').notNull(),

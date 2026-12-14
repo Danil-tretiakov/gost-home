@@ -1,11 +1,10 @@
 import { eq } from 'drizzle-orm';
 import { getDb } from '../../../db';
-import { aiAssets, aiGenerationJobs, contentItems, editVersions, feedbackComments, integrationConnections, notificationReads, shoots, tasks } from '../../../db/schema';
+import { aiAssets, aiGenerationJobs, contentItems, editVersions, feedbackComments, integrationConnections, notificationReads, shoots } from '../../../db/schema';
 import { getAccess } from '../../permissions';
 import { forbidden, sameOrigin } from '../../../lib/actor';
 import { buildNotifications } from '../../../lib/notifications';
 import { buildReviewTurns } from '../../../lib/review-turn';
-import type { Task } from '../../../lib/tasks';
 
 export const dynamic = 'force-dynamic';
 const bad = (error: string, status = 400) => Response.json({ error }, { status });
@@ -16,8 +15,8 @@ export async function GET() {
   if (!a.caps.internal || !a.email) return forbidden();
   try {
     const db = getDb();
-    const [t, c, j, as, sh, ig, reads, versions, returns] = await Promise.all([
-      db.select().from(tasks), db.select().from(contentItems), db.select().from(aiGenerationJobs), db.select().from(aiAssets), db.select().from(shoots),
+    const [c, j, as, sh, ig, reads, versions, returns] = await Promise.all([
+      db.select().from(contentItems), db.select().from(aiGenerationJobs), db.select().from(aiAssets), db.select().from(shoots),
       db.select().from(integrationConnections).where(eq(integrationConnections.provider, 'instagram')).limit(1),
       db.select().from(notificationReads).where(eq(notificationReads.userEmail, a.email)),
       db.select({ contentId: editVersions.contentId, id: editVersions.id, number: editVersions.number }).from(editVersions),
@@ -26,7 +25,7 @@ export async function GET() {
     const turns = buildReviewTurns(versions, returns);
     const memberName = a.role === 'owner' ? 'Данил' : a.memberName;
     const content = c.map(row => ({ ...row, reviewTurn: turns.get(row.id) ?? null }));
-    const items = buildNotifications({ caps: a.caps, memberName, tasks: a.role === 'owner' ? t as Task[] : [], content, jobs: j, assets: as, shoots: sh, instagram: ig[0] ?? null });
+    const items = buildNotifications({ caps: a.caps, memberName, content, jobs: j, assets: as, shoots: sh, instagram: ig[0] ?? null });
     const read = new Set(reads.map(r => r.key));
     const list = items.map(n => ({ ...n, read: read.has(n.key) }));
     return Response.json({ items: list, unread: list.filter(n => !n.read).length }, { headers: { 'Cache-Control': 'no-store' } });

@@ -133,66 +133,10 @@ const legacy = JSON.parse(readFileSync(process.env.SHOOTS_BACKUP ?? 'backups/202
 const dryLegacy = await call('/api/backup', { dryRun: false, data: legacy });
 assert.equal(dryLegacy.status, 200); assert.equal(dryLegacy.data.report[0].existing, 7); assert.equal(dryLegacy.data.toInsert, 0, 'old 7-shoot export: all already present, nothing overwritten');
 
-// Задачник: editor-only, idempotent create, 409 on conflicting edits, archive/restore, included in backup, absent from public HTML.
-const taskId = crypto.randomUUID();
-const task = { id: taskId, title: 'Тест: забронировать локацию', notes: 'внутренняя заметка', assignee: 'Данил', dueDate: '2026-11-21', dueTime: '10:00', priority: 'high', status: 'todo', shootId: shoot.id, contentId: id };
-assert.equal((await call('/api/tasks', undefined, {})).status, 403, 'anonymous cannot read tasks');
-assert.equal((await call('/api/tasks', { ...task, action: 'create' }, { 'Content-Type': 'application/json' })).status, 403, 'anonymous cannot write tasks');
-assert.equal((await call('/api/tasks', { ...task, action: 'create' }, { ...H, origin: 'https://evil.example' })).status, 403);
-assert.equal((await call('/api/tasks', { ...task, assignee: 'Посторонний', action: 'create' })).status, 400);
-assert.equal((await call('/api/tasks', { ...task, shootId: crypto.randomUUID(), action: 'create' })).status, 400, 'unknown shoot refused');
-const tc = await call('/api/tasks', { ...task, action: 'create' });
-assert.equal(tc.status, 201); assert.equal(tc.data.revision, 1);
-assert.equal((await call('/api/tasks', { ...task, title: 'дубль', action: 'create' })).status, 200, 'retried create returns the stored task');
-assert.equal((await call('/api/tasks')).data.filter(t => t.id === taskId).length, 1);
-assert.equal((await call('/api/tasks')).data.find(t => t.id === taskId).title, task.title);
-const te1 = await call('/api/tasks', { ...tc.data, status: 'in_progress', action: 'update' });
-const te2 = await call('/api/tasks', { ...tc.data, title: 'Чужая правка', action: 'update' });
-assert.equal(te1.status, 200); assert.equal(te2.status, 409, 'conflicting edit refused'); assert.equal(te2.data.current.status, 'in_progress');
-const done = await call('/api/tasks', { ...te1.data, status: 'done', action: 'update' });
-assert.ok(done.data.completedAt);
-const arch = await call('/api/tasks', { ...done.data, action: 'archive' });
-assert.equal(arch.status, 200); assert.ok(arch.data.archivedAt);
-assert.equal((await call('/api/tasks', { ...arch.data, title: 'x', action: 'update' })).status, 409, 'archived task is read-only');
-const rest = await call('/api/tasks', { ...arch.data, action: 'restore' });
-assert.equal(rest.status, 200); assert.equal(rest.data.archivedAt, null); assert.equal(rest.data.status, 'done', 'restore keeps the task as it was');
-const html = await (await fetch(BASE + '/')).text();
-assert.ok(!html.includes('забронировать локацию') && !html.includes('внутренняя заметка'), 'task text is not in public HTML');
-assert.ok(!JSON.stringify((await call('/api/content', undefined, {})).data).includes('забронировать'), 'not in public content API');
-const backup2 = await (await fetch(BASE + '/api/backup', { headers: H })).json();
-assert.ok(backup2.tables.tasks.some(t => t.id === taskId), 'tasks are in the full export');
-const dry2 = await call('/api/backup', { dryRun: true, data: { ...backup2, tables: { tasks: backup2.tables.tasks.map(t => ({ ...t, title: 'перезапись' })) } } });
-assert.equal(dry2.data.toInsert, 0, 'restore never overwrites existing tasks');
-await call('/api/tasks', { ...rest.data, action: 'archive' }); // leave the test task in the archive
-
-// Planner folders: internal, idempotent, revision-guarded; archiving never deletes tasks.
-const fid = crypto.randomUUID();
-assert.equal((await call('/api/tasks/folders', undefined, {})).status, 403, 'anonymous cannot read folders');
-assert.equal((await call('/api/tasks/folders', { id: fid, action: 'create', name: 'Монтаж' }, { 'Content-Type': 'application/json' })).status, 403);
-assert.equal((await call('/api/tasks/folders', { id: fid, action: 'create', name: '   ' })).status, 400, 'empty name refused');
-assert.equal((await call('/api/tasks/folders', { id: fid, action: 'create', name: 'x'.repeat(61) })).status, 400, 'long name refused');
-const fc = await call('/api/tasks/folders', { id: fid, action: 'create', name: '  Монтаж   Лизы ' });
-assert.equal(fc.status, 201); assert.equal(fc.data.name, 'Монтаж Лизы', 'name is trimmed and spaces collapsed');
-assert.equal((await call('/api/tasks/folders', { id: fid, action: 'create', name: 'дубль' })).status, 200, 'retried create returns the stored folder');
-assert.equal((await call('/api/tasks/folders')).data.filter(f => f.id === fid).length, 1);
-const fr = await call('/api/tasks/folders', { id: fid, action: 'rename', name: 'Монтаж', revision: fc.data.revision });
-assert.equal(fr.status, 200); assert.equal(fr.data.name, 'Монтаж');
-assert.equal((await call('/api/tasks/folders', { id: fid, action: 'rename', name: 'Чужое', revision: fc.data.revision })).status, 409, 'stale rename is refused');
-const ftId = crypto.randomUUID();
-assert.equal((await call('/api/tasks', { ...task, id: ftId, folderId: crypto.randomUUID(), action: 'create' })).status, 400, 'unknown folder refused');
-const ft = await call('/api/tasks', { ...task, id: ftId, folderId: fid, action: 'create' });
-assert.equal(ft.status, 201); assert.equal(ft.data.folderId, fid);
-const fm = await call('/api/tasks', { ...ft.data, folderId: null, action: 'update' });
-assert.equal(fm.status, 200); assert.equal(fm.data.folderId, null, 'task can leave its folder');
-const fm2 = await call('/api/tasks', { ...fm.data, folderId: fid, action: 'update' });
-const fa = await call('/api/tasks/folders', { id: fid, action: 'archive', revision: fr.data.revision });
-assert.equal(fa.status, 200); assert.ok(fa.data.archivedAt);
-assert.equal((await call('/api/tasks')).data.find(t => t.id === ftId).folderId, fid, 'archiving a folder keeps its tasks');
-const backup3 = (await call('/api/backup')).data;
-assert.ok(backup3.tables.task_folders.some(f => f.id === fid), 'folders are in the full export');
-assert.equal((await call('/api/tasks/folders', { id: fid, action: 'restore', revision: fa.data.revision })).data.archivedAt, null);
-assert.equal((await call('/api/tasks/folders', { id: fid, action: 'archive', revision: fa.data.revision + 1 })).status, 200);
-await call('/api/tasks', { ...fm2.data, action: 'archive' }); // leave the test task in the archive
+// Задачник removed from the site (14 Dec 2026): no API any more; the stored rows stay in the full export.
+assert.equal((await fetch(BASE + '/api/tasks', { headers: H })).status, 404, 'task API removed');
+assert.equal((await fetch(BASE + '/api/tasks/folders', { headers: H })).status, 404, 'task folders API removed');
+assert.ok(Array.isArray(backup.tables.tasks) && Array.isArray(backup.tables.task_folders), 'old tasks and folders stay in the full export');
 
 
 // v28 roles: access only through an ACTIVE team entry whose email equals the Sites identity. Local test addresses only.
@@ -218,8 +162,6 @@ const admin = await activate(await mk(E('admin'), 'admin', false));
 assert.equal((await call('/api/team', { action: 'create', id: crypto.randomUUID(), displayName: 'dup', email: E('viewer'), role: 'viewer' })).status, 409, 'one entry per email');
 // Not activated: nothing, same as anonymous.
 assert.deepEqual((await call('/api/me', undefined, as(E('invited')))).data.caps, { internal: false, edit: false, review: false, admin: false, finance: false });
-assert.equal((await call('/api/tasks', undefined, as(E('invited')))).status, 403, 'invited cannot read tasks');
-assert.equal((await call('/api/tasks/folders', undefined, as(E('invited')))).status, 403, 'invited cannot read folders');
 assert.equal((await call('/api/content', undefined, as(E('invited')))).data.find(i => i.id === id).driveUrl, '', 'invited: no internal links');
 // Anonymous public read: no internal shoot notes or project names, no scripts or places.
 const anonShoots = (await call('/api/shoots', undefined, {})).data;
@@ -230,9 +172,7 @@ assert.deepEqual([anonItem.description, anonItem.places.length, anonItem.created
 assert.equal((await call('/api/notifications', undefined, {})).status, 403);
 // Viewer: reads internal data, changes nothing.
 assert.equal((await call('/api/me', undefined, as(E('viewer')))).data.role, 'viewer');
-assert.equal((await call('/api/tasks', undefined, as(E('viewer')))).status, 200);
 assert.equal((await call('/api/content', undefined, as(E('viewer')))).data.find(i => i.id === id).places.length > 0, true, 'viewer sees internal fields');
-assert.equal((await call('/api/tasks', { ...task, id: crypto.randomUUID(), action: 'create' }, as(E('viewer')))).status, 403, 'viewer cannot create tasks');
 assert.equal((await call('/api/content', { ...draft, id: crypto.randomUUID() }, as(E('viewer')))).status, 403, 'viewer cannot create content');
 assert.equal((await call('/api/shoots', { ...shoot }, as(E('viewer')))).status, 403, 'viewer cannot edit shoots');
 assert.equal((await call('/api/finance', undefined, as(E('viewer')))).status, 403, 'finance is a separate permission');
@@ -272,8 +212,6 @@ assert.equal((await call('/api/finance', undefined, as(E('admin')))).status, 403
 assert.equal((await call('/api/backup', undefined, as(E('admin')))).status, 403, 'export contains finance');
 assert.equal((await call('/api/team', { action: 'create', id: crypto.randomUUID(), displayName: 'f', email: E('f2'), role: 'viewer', finance: true }, as(E('admin')))).status, 403);
 assert.equal((await call('/api/team', { action: 'update', id: admin.id, revision: admin.revision, displayName: 'me', email: E('admin'), role: 'admin', finance: false }, as(E('admin')))).status, 403, 'no self-change');
-const tAdmin = await call('/api/tasks', { ...task, id: crypto.randomUUID(), title: 'Тест: задача администратора', action: 'create' }, as(E('admin')));
-assert.equal(tAdmin.status, 201); await call('/api/tasks', { ...tAdmin.data, action: 'archive' }, as(E('admin')));
 // Email change suspends access; disabling removes it.
 const moved = await call('/api/team', { action: 'update', id: finViewer.id, revision: finViewer.revision, displayName: finViewer.displayName, email: E('finviewer2'), role: 'viewer', finance: true });
 assert.equal(moved.data.status, 'invited', 'new address must be granted again'); assert.equal(moved.data.firstSeenAt, null);
@@ -281,9 +219,9 @@ assert.equal((await call('/api/finance', undefined, as(E('finviewer')))).status,
 const vSeen = (await call("/api/team")).data.members.find(m => m.id === viewer.id);
 assert.ok(vSeen.firstSeenAt, 'Sites sign-in with the address is recorded');
 await call("/api/team", { action: "disable", id: vSeen.id, revision: vSeen.revision });
-assert.equal((await call('/api/tasks', undefined, as(E('viewer')))).status, 403, 'disabled: no access');
+assert.equal((await call('/api/notifications', undefined, as(E('viewer')))).status, 403, 'disabled: no access');
 assert.equal((await call('/api/me')).data.role, 'owner', 'owner unaffected');
-// Task assignee does not get access.
+// A team name alone does not give access.
 assert.equal((await call('/api/me', undefined, as('liza-' + tag + '@test.local'))).data.caps.internal, false);
 
 // v28 files: private R2 storage (local binding), type/size checks, server-side read permission, SSRF guard.
@@ -345,4 +283,4 @@ assert.equal((await call('/api/finance', { action: 'reels.save', store: rp0.data
 
 const after = JSON.stringify((await call('/api/shoots')).data.map(s => [s.id, s.revision]).sort());
 assert.equal(after, before, 'shoots untouched by content work');
-console.log('PASS: auth/origin, idempotent create, concurrent edit 409, versions and re-approval, public read without edit links, publication date required, history, settings revision, finance (403, tariffs, no double accrual, partial and voided payments), honest integrations, AI manual mode, backup/restore, tasks (403, idempotent, 409, archive/restore, export, not public), roles (invited/viewer/reviewer/finance/admin/disabled, owner fixed), public read trimmed, notifications, private files with SSRF guard, reel pay counter (finance only, 409), shoots untouched');
+console.log('PASS: auth/origin, idempotent create, concurrent edit 409, versions and re-approval, public read without edit links, publication date required, history, settings revision, finance (403, tariffs, no double accrual, partial and voided payments), honest integrations, AI manual mode, backup/restore, task API removed (old rows kept in export), roles (invited/viewer/reviewer/finance/admin/disabled, owner fixed), public read trimmed, notifications, private files with SSRF guard, reel pay counter (finance only, 409), shoots untouched');

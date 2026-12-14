@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { Camera, CheckCheck, Clapperboard, FileText, Film, Hammer, PackageCheck,  House, ListChecks, LogOut, PanelLeftClose, PanelLeftOpen, Plus, Search, type LucideIcon } from 'lucide-react';
+import { Camera, CheckCheck, Clapperboard, FileText, Film, Hammer, PackageCheck,  House, LogOut, PanelLeftClose, PanelLeftOpen, Plus, Search, type LucideIcon } from 'lucide-react';
 import Calendar from './calendar';
 import ContentDrawer from './content-drawer';
 import { SHOOT_TEAM } from '../lib/shoot-team';
@@ -8,16 +8,14 @@ import { allowedTransitions, CONTENT_STATUS_LABELS, CONTENT_TYPE_LABELS, type Co
 import { monthSummary } from '../lib/content-metrics';
 import { DEFAULT_PLAN, type PlanSettings } from '../lib/plan-settings';
 import { nextYoutubeDay, publishPlan } from '../lib/publish-plan';
-import { newTaskDraft, TaskBoard, TaskDrawer, type TaskDraft } from './tasks';
-import { type Task, type TaskFolder } from '../lib/tasks';
 import { AiStudio, AutoplanPanel, BackupPanel, IntegrationsPanel } from './workspace-panels';
 import { api, bangkokToday, dayLabel, monthLabel, newContentDraft, type ClientAccess, type ContentDraft, type ContentItem, type Shoot, shiftMonth } from './workspace-types';
 import { TeamPanel } from './team-panel';
 import { NotificationBell, type NoteItem } from './notifications';
 
-type Section = 'home' | 'tasks' | 'shoots' | 'content' | 'approval' | 'ai' | 'settings';
+type Section = 'home' | 'shoots' | 'content' | 'approval' | 'ai' | 'settings';
 const NAV: [Section, LucideIcon, string][] = [
-  ['home', House, 'Главная'], ['shoots', Clapperboard, 'Календарь съёмок'], ['content', FileText, 'Контент-план'], ['tasks', ListChecks, 'Задачник'],
+  ['home', House, 'Главная'], ['shoots', Clapperboard, 'Календарь съёмок'], ['content', FileText, 'Контент-план'],
 ];
 const color = (name: string) => SHOOT_TEAM.find(t => t[0] === name)?.[2] ?? '#889';
 
@@ -25,7 +23,6 @@ export default function Workspace({ access }: { access: ClientAccess }) {
   const { caps } = access;
   const canEdit = caps.edit;
   const internal = caps.internal;
-  const ownsTasks = access.role === 'owner'; // the planner is private to the owner
   const section = useSyncExternalStore(subscribeHash, readHash, () => 'home' as Section);
   const [collapsed, setCollapsed] = useState(false);
   const [items, setItems] = useState<ContentItem[]>([]);
@@ -36,26 +33,19 @@ export default function Workspace({ access }: { access: ClientAccess }) {
   const [error, setError] = useState('');
   const [drawer, setDrawer] = useState<ContentDraft | null>(null);
   const [drawerPending, setDrawerPending] = useState<ContentStatus | undefined>(undefined);
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [taskFolders, setTaskFolders] = useState<TaskFolder[]>([]);
-  const [taskDraft, setTaskDraft] = useState<TaskDraft | null>(null);
   const [openShootId, setOpenShootId] = useState<string | null>(null);
   const [month, setMonth] = useState(() => bangkokToday().slice(0, 7));
   const [query, setQuery] = useState('');
 
   const load = useCallback(async () => {
-    const results = await Promise.allSettled([api<ContentItem[]>('/api/content'), api<Shoot[]>('/api/shoots'), api<{ plan: PlanSettings; revision: number }>('/api/settings'),
-      ownsTasks ? api<Task[]>('/api/tasks') : Promise.resolve([] as Task[]),
-      ownsTasks ? api<TaskFolder[]>('/api/tasks/folders') : Promise.resolve([] as TaskFolder[])]);
-    if (results[3].status === 'fulfilled') setTasks(results[3].value);
-    if (results[4].status === 'fulfilled') setTaskFolders(results[4].value);
+    const results = await Promise.allSettled([api<ContentItem[]>('/api/content'), api<Shoot[]>('/api/shoots'), api<{ plan: PlanSettings; revision: number }>('/api/settings')]);
     if (results[0].status === 'fulfilled') setItems(results[0].value);
     if (results[1].status === 'fulfilled') setShoots(results[1].value);
     if (results[2].status === 'fulfilled') { setPlan(results[2].value.plan); setPlanRevision(results[2].value.revision); }
     const failed = results.filter(r => r.status === 'rejected') as PromiseRejectedResult[];
     setError(failed.map(f => (f.reason as Error).message).join(' · '));
     setLoading(false);
-  }, [internal]);
+  }, []);
   useEffect(() => { Promise.resolve().then(load); }, [load]);
   useEffect(() => {
     const refresh = () => { if (document.visibilityState === 'visible') void load(); };
@@ -68,14 +58,10 @@ export default function Workspace({ access }: { access: ClientAccess }) {
 
   function openNote(n: NoteItem) {
     const id = n.target.id;
-    if (n.target.type === 'task') { const t = tasks.find(x => x.id === id); if (t) openTask(t); else go('tasks'); }
-    else if (n.target.type === 'content') { const c = items.find(x => x.id === id); if (c) open(c); }
+    if (n.target.type === 'content') { const c = items.find(x => x.id === id); if (c) open(c); }
     else if (n.target.type === 'shoot' && id) { setOpenShootId(id); go('shoots'); }
     else go(n.target.type === 'ai' ? 'ai' : 'settings');
   }
-  const upsertFolder = (f: TaskFolder) => setTaskFolders(v => [...v.filter(x => x.id !== f.id), f]);
-  const upsertTask = (t: Task) => setTasks(v => [...v.filter(x => x.id !== t.id), t]);
-  const openTask = (t: TaskDraft) => setTaskDraft({ ...t });
   const upsert = (item: ContentItem) => setItems(v => [...v.filter(x => x.id !== item.id), item]);
   const open = (item: ContentItem) => setDrawer({ ...item });
   const today = bangkokToday();
@@ -108,17 +94,17 @@ export default function Workspace({ access }: { access: ClientAccess }) {
     <aside className="side">
       <div className="side-top"><button className="brand" onClick={() => go('home')} title="GOST HOME"><span className="logo" aria-hidden>G</span><span className="brand-text">GOST HOME<i>Content studio</i></span></button>
         <button className="collapse icon-btn" aria-label={collapsed ? 'Развернуть меню' : 'Свернуть меню'} onClick={() => setCollapsed(!collapsed)}>{collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}</button></div>
-      <nav aria-label="Разделы">{NAV.filter(n => n[0] !== 'tasks' || ownsTasks).map(([key, NavIcon, label]) => <button key={key} className={'nav ' + (section === key ? 'active' : '')} aria-current={section === key ? 'page' : undefined} onClick={() => go(key)} title={label}>
+      <nav aria-label="Разделы">{NAV.map(([key, NavIcon, label]) => <button key={key} className={'nav ' + (section === key ? 'active' : '')} aria-current={section === key ? 'page' : undefined} onClick={() => go(key)} title={label}>
         <span className="nav-icon" aria-hidden><NavIcon size={17} strokeWidth={1.8} /></span><span className="nav-label">{label}</span>
         {key === 'approval' && summary.awaitingFeedback > 0 && <em>{summary.awaitingFeedback}</em>}</button>)}</nav>
-      {internal && <NotificationBell refreshKey={items.length + tasks.length} onOpen={openNote} />}
+      {internal && <NotificationBell refreshKey={items.length} onOpen={openNote} />}
       {access.email && <div className="side-bottom"><span className="me" title={access.email}><span className="avatar-s" aria-hidden>{(access.memberName ?? access.name ?? access.email)[0].toUpperCase()}</span><span className="nav-label">{access.roleLabel ?? 'Без роли'}</span></span>
         {access.canSignOut && <button className="icon-btn signout" aria-label="Выйти" title="Выйти" onClick={signOut}><LogOut size={15} /></button>}</div>}
     </aside>
 
     {section === 'shoots' ? <Calendar key={openShootId ?? 'calendar'} canEdit={canEdit} signInHref={access.signInHref} content={items} openShootId={openShootId} onShootOpened={() => setOpenShootId(null)}
       onOpenContent={open} onAddContent={shootId => { const s = shoots.find(x => x.id === shootId); setDrawer(newContentDraft({ shootId, primaryMember: s?.participants[0] ?? 'Юля', participants: s?.participants.slice(1) ?? [], type: s?.format === 'YouTube' ? 'youtube' : 'reel' })); }}
-      onShootsChanged={setShoots} tasks={ownsTasks ? tasks : undefined} onOpenTask={t => openTask(t)} onAddTask={shootId => openTask(newTaskDraft({ shootId }))} /> :
+      onShootsChanged={setShoots} /> :
       <main className="section-main">
         <header className="section-head">
           <div><div className="crumbs">GOST HOME <span>/</span> {NAV.find(n => n[0] === section)![2]}</div>
@@ -126,7 +112,6 @@ export default function Workspace({ access }: { access: ClientAccess }) {
           <div className="head-actions">
             {(section === 'content' || section === 'approval') && <label className="search-box"><Search size={14} aria-hidden /><input aria-label="Поиск роликов" placeholder="Найти ролик" value={query} onChange={e => setQuery(e.target.value)} /></label>}
             {canEdit && (section === 'home' || section === 'content') && <button className="primary" onClick={() => setDrawer(newContentDraft({ plannedPublishDate: null }))}><Plus size={15} /> Ролик</button>}
-            {section === 'tasks' && canEdit && <button className="primary" onClick={() => openTask(newTaskDraft())}><Plus size={15} /> Задача</button>}
             {!access.email && <a className="signin" href={access.signInHref} target="_top">Вход для команды</a>}
             {access.email && !canEdit && <span className="role-chip" title={access.email}>{access.roleLabel ?? 'Нет роли в команде: только общий план'}</span>}
           </div>
@@ -134,7 +119,6 @@ export default function Workspace({ access }: { access: ClientAccess }) {
         {error && <div role="alert" className="error">{error} <button className="small" onClick={() => { setLoading(true); load(); }}>Повторить</button></div>}
         {loading ? <div className="skeleton" aria-busy="true">Загружаем…</div> :
           section === 'home' ? <Home summary={summary} items={items} shoots={shoots} today={today} month={month} plan={plan} onGo={go} /> :
-          section === 'tasks' ? (ownsTasks ? <TaskBoard tasks={tasks} folders={taskFolders} shoots={shoots} items={items} onOpen={openTask} onSaved={upsertTask} onFolderSaved={upsertFolder} readOnly={!canEdit} /> : <div className="panel placeholder"><h2>Только для владельца</h2></div>) :
           section === 'content' ? <ContentPlan plan={plan} items={visible} allItems={items} shoots={shoots} summary={summary} month={month} setMonth={setMonth} canEdit={canEdit} access={access} onOpen={open} onReschedule={reschedule} onQuick={quickStatus} onAdd={() => setDrawer(newContentDraft({ plannedPublishDate: null }))} onReload={load} /> :
           section === 'approval' ? <Approval items={visible} shoots={shoots} canEdit={canEdit} summary={summary} month={month} onOpen={open} onReschedule={reschedule} onQuick={quickStatus} /> :
           section === 'ai' ? <AiStudio items={items} canEdit={canEdit} canRead={internal} /> :
@@ -143,8 +127,6 @@ export default function Workspace({ access }: { access: ClientAccess }) {
 
     {drawer && <ContentDrawer key={drawer.id} draft={drawer} startPending={drawerPending} shoots={shoots} canEdit={canEdit} canReview={caps.review} canReadInternal={internal} autoDate={d => d.type === 'youtube' ? nextYoutubeDay(items, today) : null} onAddAnother={s => setDrawer(newContentDraft({ shootId: s.shootId, primaryMember: s.primaryMember, participants: s.participants, type: s.type, places: s.places }))} onClose={() => { setDrawer(null); setDrawerPending(undefined); }} onSaved={item => { upsert(item); setDrawerPending(undefined); void load(); }}
       onOpenShoot={id => { setDrawer(null); setOpenShootId(id); go('shoots'); }} />}
-    {taskDraft && <TaskDrawer key={taskDraft.id + (taskDraft.revision ?? 'new')} draft={taskDraft} folders={taskFolders} shoots={shoots} items={items} readOnly={!canEdit} onClose={() => setTaskDraft(null)} onSaved={upsertTask}
-      onOpenShoot={id => { setTaskDraft(null); setDrawer(null); setOpenShootId(id); go('shoots'); }} onOpenContent={item => { setTaskDraft(null); open(item); }} />}
   </div>;
 }
 
@@ -154,7 +136,7 @@ function readHash(): Section {
   return (NAV.map(n => n[0]) as string[]).includes(h) ? h as Section : 'home';
 }
 function titleOf(s: Section) {
-  return ({ home: 'Производственная сводка', shoots: 'Календарь съёмок', content: 'Контент-план', approval: 'Согласование', tasks: 'Задачник', ai: 'Higgsfield AI', settings: 'Настройки' })[s];
+  return ({ home: 'Производственная сводка', shoots: 'Календарь съёмок', content: 'Контент-план', approval: 'Согласование', ai: 'Higgsfield AI', settings: 'Настройки' })[s];
 }
 
 type Summary = ReturnType<typeof monthSummary>;

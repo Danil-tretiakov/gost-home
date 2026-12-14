@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Bell, X } from 'lucide-react';
 import { api } from './workspace-types';
 
-export type NoteItem = { key: string; level: 'urgent' | 'warn' | 'info'; title: string; detail: string; target: { type: 'task' | 'content' | 'ai' | 'settings' | 'shoot'; id?: string }; mine: boolean; read: boolean };
+export type NoteItem = { key: string; level: 'urgent' | 'warn' | 'info'; title: string; detail: string; target: { type: 'content' | 'ai' | 'settings' | 'shoot'; id?: string }; mine: boolean; read: boolean };
 
 /** In-app notifications. Read from our own server only; no browser permission, no messages sent. */
 export function NotificationBell({ onOpen, refreshKey }: { onOpen: (n: NoteItem) => void; refreshKey: unknown }) {
