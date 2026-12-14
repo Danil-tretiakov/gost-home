@@ -290,7 +290,10 @@ export const teamMembers = sqliteTable('team_members', {
  revision: integer('revision').notNull().default(1),
 }, t => [uniqueIndex('team_members_email_uq').on(t.email)]);
 
-/** Read marks for in-app notifications, per signed-in email. Notifications themselves are computed from live data. */
+/**
+ * Read marks of the former in-app notifications («Уведомления»), per signed-in email. The bell was removed from the site on
+ * 14 Dec 2026 (Данил: убрать кнопку): no page or API uses this table now. Kept with its rows (no migration) and in the full export.
+ */
 export const notificationReads = sqliteTable('notification_reads', {
  userEmail: text('user_email').notNull(),
  key: text('key').notNull(),

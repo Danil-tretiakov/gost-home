@@ -1,4 +1,4 @@
-// v28: roles, team, week view, file storage guards, notifications, autoplan month boundary, restore safety,
+// v28: roles, team, week view, file storage guards, autoplan month boundary, restore safety,
 // and contract tests of the Higgsfield / Instagram adapters against a mocked fetch (no network, no keys, no paid calls).
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -18,7 +18,6 @@ const T = await load('lib/team.ts');
 const Wk = await load('lib/week.ts');
 const Fc = await load('lib/files-core.ts');
 const Fl = await load('lib/files.ts');
-const N = await load('lib/notifications.ts');
 const { autoplan } = await load('lib/autoplan.ts');
 const { DEFAULT_PLAN } = await load('lib/plan-settings.ts');
 const B = await load('lib/backup.ts');
@@ -157,30 +156,6 @@ const HTML = Uint8Array.from(ascii('<html><script>alert(1)</script>'));
   assert.deepEqual([...store.keys()], ['ai/a2'], 'nothing stored for refused files');
   globalThis.__TEST_ENV__ = {}; assert.equal(Fl.bucket(), null, 'no binding: storage not connected');
   globalThis.__TEST_ENV__ = { BUCKET: bucket }; assert.ok(Fl.bucket());
-  ok();
-}
-/* ── Notifications ── */
-{
-  const caps = R.capsFor('owner', true);
-  const now = new Date('2026-11-19T05:00:00Z'); // 12:00 in Bangkok
-  const content = o => ({ id: 'c' + Math.random(), title: 'C', productionStatus: 'planned', plannedPublishDate: null, responsible: null, primaryMember: 'Юля', updatedAt: '2026-11-18T00:00:00Z', ...o });
-  const input = {
-    memberName: 'Юля', now, jobs: [], assets: [], instagram: { status: 'connected', tokenExpiresAt: '2026-11-25T00:00:00Z', lastError: null },
-    shoots: [{ id: 'today', title: 'S', date: '2026-11-19', time: '15:00', status: 'Запланировано', participants: ['Юля'] }, { id: 'tomorrow', title: 'S', date: '2026-11-20', time: '10:00', status: 'Запланировано', participants: ['Марк'] }, { id: 'later', title: 'S', date: '2026-11-21', time: '10:00', status: 'Запланировано', participants: ['Юля'] }, { id: 'off', title: 'S', date: '2026-11-19', time: '10:00', status: 'Отменено', participants: ['Юля'] }],
-    content: [content({ id: 'await', productionStatus: 'awaiting_feedback' }), content({ id: 'late', plannedPublishDate: '2026-11-17', productionStatus: 'approved' }), content({ id: 'pub', plannedPublishDate: '2026-11-17', productionStatus: 'published' })],
-  };
-  const all = N.buildNotifications({ ...input, caps });
-  const keys = all.map(n => n.key.split(':').slice(0, 2).join(':'));
-  for (const k of ['shoot-soon:today', 'shoot-soon:tomorrow', 'content-awaiting:await', 'content-late:late']) assert.ok(keys.includes(k), 'has ' + k);
-  for (const k of ['shoot-soon:later', 'shoot-soon:off', 'content-late:pub']) assert.ok(!keys.some(x => x.startsWith(k)), 'no ' + k);
-  assert.ok(!all.some(n => n.key.startsWith('task-')), 'no task notifications: the Задачник is gone');
-  assert.ok(all.some(n => n.key.startsWith('ig-token:')), 'token expiry warning for admin');
-  assert.equal(all[0].mine, true, 'own items first');
-  const viewer = N.buildNotifications({ ...input, caps: R.capsFor('viewer', false) });
-  assert.ok(!viewer.some(n => n.key.startsWith('content-awaiting') || n.key.startsWith('content-late') || n.key.startsWith('ig-')), 'viewer: no review/edit/admin items');
-  const reviewer = N.buildNotifications({ ...input, caps: R.capsFor('reviewer', false) });
-  assert.ok(reviewer.some(n => n.key.startsWith('content-awaiting')), 'reviewer sees approvals');
-  assert.deepEqual(N.buildNotifications({ ...input, caps: R.NO_CAPS }), [], 'no role: nothing');
   ok();
 }
 /* ── Autoplan across the month boundary ── */
