@@ -9,6 +9,8 @@ import { planForMonth, type PlanSettings } from './plan-settings';
  * - Юля every `yuliaIntervalDays` days, counted from her latest real publication (or planned slot);
  * - everyone else by their monthly target, the one who is most "overdue" against their ideal spacing goes first,
  *   never the same actor two days in a row when someone else can take the day;
+ * - and not «через один» where it can be avoided (Данил, 14 Dec 2026): an actor waits until two other Reels have gone out
+ *   since their last one, unless their remaining monthly quota would no longer fit at that pace in the rest of the month;
  * - when all monthly targets are used up, Марк closes the remaining days;
  * - facts win: published items stay on their actual date and move the rotation (e.g. Юля out on 2 Dec instead of Лиза);
  * - a not-yet-published item already dated today stays today (that post is being prepared right now).
@@ -29,6 +31,8 @@ const daysIn = (d: string) => new Date(Date.UTC(Number(d.slice(0, 4)), Number(d.
 const READY = ['approved', 'awaiting_feedback', 'changes_requested', 'editing', 'shot', 'planned', 'paused'];
 const YULIA = 'Юля';
 const FILLER = 'Марк';
+/** Days between two posts of the same actor when possible: 3 = at least two other Reels in between («не через один»). */
+const SPACING = 3;
 
 /** Is this item scheduled by the plan (Reels, still to be published)? */
 export const isSchedulable = (i: ScheduleItem) => i.type === 'reel' && i.productionStatus !== 'published' && i.productionStatus !== 'cancelled';
@@ -115,7 +119,11 @@ export function publishPlan(items: ScheduleItem[], today: string, plan: PlanSett
         const since = n - (last.get(m) ?? n - Math.ceil(len / targets[m]));
         return { m, score: targets[m] * day / len - used(m), since };
       }).sort((a, b) => b.score - a.score || b.since - a.since || a.m.localeCompare(b.m));
-      member = (cand.find(c => c.m !== prev) ?? cand[0])?.m;
+      const gap = (m: string) => n - (last.get(m) ?? -Infinity);
+      // Skipping today, the actor would have daysLeft - 1 days for the rest of the quota: does it still fit every SPACING days?
+      const daysLeft = len - Number(date.slice(8)) + 1;
+      const mustGo = (m: string) => left(m) > Math.floor((daysLeft - 2) / SPACING) + 1;
+      member = (cand.find(c => c.m !== prev && mustGo(c.m)) ?? cand.find(c => gap(c.m) >= SPACING) ?? cand.find(c => c.m !== prev) ?? cand[0])?.m;
     }
     // All monthly targets are used up: Марк closes the day (fallback: whoever has the most videos waiting).
     if (!member) member = (targets[FILLER] ?? 0) > 0 && prev !== FILLER ? FILLER
