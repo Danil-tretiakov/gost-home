@@ -1,4 +1,5 @@
 import { normalizeShootValues } from './shoot-values';
+import { isOffSchedule } from './shoot-status';
 
 export type CalendarShoot = {
   id: string;
@@ -69,6 +70,32 @@ export function eventSubscriptionCalendar(shoot: CalendarShoot | null, eventUrl:
   return formatCalendar(shoot, eventUrl, now, true);
 }
 
+/**
+ * Every shoot in one read-only feed for a personal calendar subscription (Google, Apple, Outlook): /feed/<token>/shoots.ics.
+ * Cancelled and postponed shoots are left out, so the calendar drops them on its next refresh. A moved shoot keeps its UID
+ * and gets a higher SEQUENCE, so it moves instead of being duplicated. A shoot with broken stored data is skipped, not fatal.
+ */
+export function shootsFeedCalendar(shoots: CalendarShoot[], eventUrl: (id: string) => string, now: Date = new Date()): string {
+  const header = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Gost Home//Shoot Calendar//RU',
+    'CALSCALE:GREGORIAN',
+    `X-WR-CALNAME:${text('Gost Home · Съёмки')}`,
+    `X-WR-CALDESC:${text('Календарь съёмок Gost Home. Обновляется сам.')}`,
+    'X-WR-TIMEZONE:Asia/Bangkok',
+    'REFRESH-INTERVAL;VALUE=DURATION:PT15M',
+    'X-PUBLISHED-TTL:PT15M',
+  ];
+  const events = shoots
+    .filter(shoot => !isOffSchedule(shoot.status))
+    .sort((a, b) => `${a.date}T${a.time}`.localeCompare(`${b.date}T${b.time}`) || a.id.localeCompare(b.id))
+    .flatMap(shoot => {
+      try { return eventLines(shoot, eventUrl(shoot.id), now, true); } catch { return []; }
+    });
+  return `${[...header, ...events, 'END:VCALENDAR'].map(fold).join('\r\n')}\r\n`;
+}
+
 function formatCalendar(shoot: CalendarShoot | null, eventUrl: string, now: Date, subscription: boolean): string {
   const header = [
     'BEGIN:VCALENDAR',
@@ -82,7 +109,12 @@ function formatCalendar(shoot: CalendarShoot | null, eventUrl: string, now: Date
       'X-PUBLISHED-TTL:PT1H',
     ] : ['METHOD:PUBLISH']),
   ];
-  if (!shoot) return `${[...header, 'END:VCALENDAR'].map(fold).join('\r\n')}\r\n`;
+  const lines = [...header, ...(shoot ? eventLines(shoot, eventUrl, now, subscription) : []), 'END:VCALENDAR'];
+  return `${lines.map(fold).join('\r\n')}\r\n`;
+}
+
+/** One VEVENT. Throws on data that would make a wrong or unsafe event. */
+function eventLines(shoot: CalendarShoot, eventUrl: string, now: Date, subscription: boolean): string[] {
   const { start, end } = eventTimes(shoot);
   if (!/^[a-zA-Z0-9_-]{1,128}$/.test(shoot.id) || !Number.isInteger(shoot.revision) || shoot.revision < 0) throw new Error('Некорректный идентификатор съёмки');
   if (/[\r\n\u0000]/.test(eventUrl)) throw new Error('Некорректная ссылка на съёмку');
@@ -103,8 +135,7 @@ function formatCalendar(shoot: CalendarShoot | null, eventUrl: string, now: Date
     'Время съёмки указано по Бангкоку (UTC+7).',
     `Актуальные детали: ${url.href}`,
   ].filter(Boolean).join('\n');
-  const lines = [
-    ...header,
+  return [
     'BEGIN:VEVENT',
     `UID:${shoot.id}@gost-home-calendar`,
     `DTSTAMP:${utc(now)}`,
@@ -123,7 +154,5 @@ function formatCalendar(shoot: CalendarShoot | null, eventUrl: string, now: Date
       'END:VALARM',
     ] : []),
     'END:VEVENT',
-    'END:VCALENDAR',
   ];
-  return `${lines.map(fold).join('\r\n')}\r\n`;
 }

@@ -1,4 +1,4 @@
-// Redesign: smart quick add for tasks, «Снято» / «Выложено» per member this month, and the hand-kept reel pay counter.
+// Redesign: «Снято» / «Выложено» per member this month, and the hand-kept reel pay counter. (The task quick add left with the Задачник, 14 Dec 2026.)
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { build } from 'esbuild';
@@ -9,32 +9,11 @@ async function load(entry) {
   mkdirSync(new URL('.', f), { recursive: true }); writeFileSync(f, out.outputFiles[0].text);
   return import(f.href + '?' + Date.now());
 }
-const P = await load('lib/tasks-parse.ts');
 const M = await load('lib/content-metrics.ts');
 const R = await load('lib/reel-pay.ts');
 const S = await load('lib/content-status.ts');
 
-// 1. Quick add. 19.11.2026 is a Thursday.
 const T = '2026-11-19';
-const q = s => { const r = P.parseQuickTask(s, T); return [r.title, r.dueDate, r.dueTime, r.priority]; };
-assert.deepEqual(q('Позвонить Лизе завтра в 15:00 !'), ['Позвонить Лизе', '2026-11-20', '15:00', 'high']);
-assert.deepEqual(q('Смонтировать ролик в пятницу'), ['Смонтировать ролик', '2026-11-20', null, 'normal']);
-assert.deepEqual(q('Созвон в четверг'), ['Созвон', T, null, 'normal'], 'same weekday is today');
-assert.deepEqual(q('Созвон следующий четверг'), ['Созвон', '2026-11-26', null, 'normal']);
-assert.deepEqual(q('Съёмка во вторник 9:30'), ['Съёмка', '2026-11-24', '09:30', 'normal']);
-assert.deepEqual(q('Бронь локации 25.11'), ['Бронь локации', '2026-11-25', null, 'normal']);
-assert.deepEqual(q('Отчёт 03.01'), ['Отчёт', '2027-01-03', null, 'normal'], 'past day of year goes to next year');
-assert.deepEqual(q('Отчёт 3 декабря срочно'), ['Отчёт', '2026-12-03', null, 'high']);
-assert.deepEqual(q('через 3 дня отправить сценарий'), ['Отправить сценарий', '2026-11-22', null, 'normal']);
-assert.deepEqual(q('итог через неделю'), ['Итог', '2026-11-26', null, 'normal']);
-assert.deepEqual(q('послезавтра монтаж'), ['Монтаж', '2026-11-21', null, 'normal']);
-assert.deepEqual(q('15:00 созвон'), ['Созвон', T, '15:00', 'normal'], 'time alone means today');
-assert.deepEqual(q('Сдать 30.02'), ['Сдать 30.02', null, null, 'normal'], 'impossible date stays in the title');
-assert.deepEqual(q('Купить микрофон'), ['Купить микрофон', null, null, 'normal']);
-assert.deepEqual(q('Задача 31.12.2026'), ['Задача', '2026-12-31', null, 'normal']);
-assert.equal(P.parseQuickTask('Версия 2 завтра', T, new Set(['date'])).dueDate, null, 'tapping the chip keeps the words');
-assert.equal(P.parseQuickTask('Версия 2 завтра', T, new Set(['date'])).title, 'Версия 2 завтра');
-assert.equal(P.parseQuickTask('Год 2026: итоги 31.12', T).dueDate, '2026-12-31');
 
 // 2. Labels: no names in stage labels.
 assert.equal(S.CONTENT_STATUS_LABELS.awaiting_feedback, 'Нужно согласовать');
@@ -76,4 +55,4 @@ assert.deepEqual(rows.slice(0, 2).map(r => [r.shot, r.overridden, r.paid, r.rema
 assert.equal(R.parseReelPay({ paid: { 'Юля': 2 } }).paid['Юля'], 2);
 for (const bad of [null, [], { paid: { 'Кто-то': 1 } }, { paid: { 'Юля': -1 } }, { paid: { 'Юля': 1.5 } }, { paid: [] }, { shotOverride: { 'Лиза': '3' } }]) assert.equal(R.parseReelPay(bad), null, JSON.stringify(bad));
 
-console.log('PASS: quick add (dates, times, priority, skip), stage labels, shot/published per member and month, reel pay counter');
+console.log('PASS: stage labels, shot/published per member and month, reel pay counter');

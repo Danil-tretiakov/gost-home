@@ -9,15 +9,15 @@ export const ROLE_LABELS: Record<Role | 'owner', string> = {
   owner: 'Владелец', admin: 'Администратор / контент-менеджер', reviewer: 'Руководитель (согласование)', viewer: 'Наблюдатель',
 };
 export const ROLE_HINTS: Record<Role, string> = {
-  admin: 'Полное редактирование: съёмки, ролики, задачи, AI, настройки и команда.',
+  admin: 'Полное редактирование: съёмки, ролики, AI, настройки и команда.',
   reviewer: 'Видит внутренние данные, комментирует, согласует или возвращает на доработку. Не редактирует.',
-  viewer: 'Только просмотр внутренних данных (ссылки на монтаж, задачи, AI). Ничего не меняет.',
+  viewer: 'Только просмотр внутренних данных (ссылки на монтаж, AI). Ничего не меняет.',
 };
 
 export type Caps = {
-  /** Read internal data: edit links, versions, history, tasks, AI projects, notifications. */
+  /** Read internal data: edit links, versions, history, AI projects, notifications. */
   internal: boolean;
-  /** Create and change shoots, content, tasks, AI, plan settings. */
+  /** Create and change shoots, content, AI, plan settings. */
   edit: boolean;
   /** Comment and decide on items waiting for feedback. */
   review: boolean;

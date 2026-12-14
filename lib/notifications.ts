@@ -1,11 +1,10 @@
-import { bangkokNow, isOverdue, type Task } from './tasks';
 import type { Caps } from './rbac';
 
 /**
  * In-app notifications, computed from live data on every request (nothing is sent anywhere, no browser permission).
  * Keys are stable per event, so a read mark survives refreshes and a NEW event (another due date, a new round) shows again.
  */
-export type Note = { key: string; level: 'urgent' | 'warn' | 'info'; title: string; detail: string; target: { type: 'task' | 'content' | 'ai' | 'settings' | 'shoot'; id?: string }; mine: boolean };
+export type Note = { key: string; level: 'urgent' | 'warn' | 'info'; title: string; detail: string; target: { type: 'content' | 'ai' | 'settings' | 'shoot'; id?: string }; mine: boolean };
 
 type ContentRow = { id: string; title: string; productionStatus: string; reviewTurn?: 'author' | 'reviewer' | null; plannedPublishDate: string | null; responsible: string | null; primaryMember: string; updatedAt: string };
 type JobRow = { id: string; projectId: string; status: string; error: string | null; updatedAt: string };
@@ -15,23 +14,18 @@ type IgRow = { status: string; tokenExpiresAt: string | null; lastError: string 
 
 const addDays = (d: string, n: number) => new Date(Date.parse(d + 'T00:00:00Z') + n * 86_400_000).toISOString().slice(0, 10);
 const day = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('ru', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+const bangkokDate = (now: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 
 export function buildNotifications(input: {
-  caps: Caps; memberName: string | null; tasks: Task[]; content: ContentRow[]; jobs: JobRow[]; assets: AssetRow[]; shoots: ShootRow[]; instagram: IgRow; now?: Date;
+  caps: Caps; memberName: string | null; content: ContentRow[]; jobs: JobRow[]; assets: AssetRow[]; shoots: ShootRow[]; instagram: IgRow; now?: Date;
 }): Note[] {
   const { caps, memberName } = input;
   const now = input.now ?? new Date();
-  const today = bangkokNow(now).date, tomorrow = addDays(today, 1);
+  const today = bangkokDate(now), tomorrow = addDays(today, 1);
   const out: Note[] = [];
   if (!caps.internal) return out;
   const mine = (who: string | null) => !!memberName && who === memberName;
 
-  for (const t of input.tasks) {
-    if (t.archivedAt || !(t.status === 'todo' || t.status === 'in_progress') || !t.dueDate) continue;
-    const when = `${day(t.dueDate)}${t.dueTime ? ' ' + t.dueTime : ''}`;
-    if (isOverdue(t, now)) out.push({ key: `task-overdue:${t.id}:${t.dueDate}${t.dueTime ?? ''}`, level: 'urgent', title: `Просрочена задача: ${t.title}`, detail: `Срок ${when}`, target: { type: 'task', id: t.id }, mine: mine(t.assignee) });
-    else if (t.dueDate === today || t.dueDate === tomorrow) out.push({ key: `task-due:${t.id}:${t.dueDate}${t.dueTime ?? ''}`, level: 'warn', title: `${t.dueDate === today ? 'Сегодня' : 'Завтра'} срок: ${t.title}`, detail: when, target: { type: 'task', id: t.id }, mine: mine(t.assignee) });
-  }
   for (const c of input.content) {
     if (c.productionStatus === 'awaiting_feedback' && c.reviewTurn !== 'author' && caps.review)
       out.push({ key: `content-awaiting:${c.id}:${c.updatedAt}`, level: 'warn', title: `Ждёт согласования: ${c.title}`, detail: c.plannedPublishDate ? `Публикация ${day(c.plannedPublishDate)}` : 'Без даты публикации', target: { type: 'content', id: c.id }, mine: memberName === 'Андрей' });

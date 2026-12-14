@@ -163,17 +163,17 @@ const HTML = Uint8Array.from(ascii('<html><script>alert(1)</script>'));
 {
   const caps = R.capsFor('owner', true);
   const now = new Date('2026-11-19T05:00:00Z'); // 12:00 in Bangkok
-  const task = o => ({ id: 't' + Math.random(), title: 'T', notes: '', assignee: 'Юля', dueDate: '2026-11-18', dueTime: null, priority: 'normal', status: 'todo', shootId: null, contentId: null, completedAt: null, archivedAt: null, archivedBy: null, createdAt: '', createdBy: '', updatedAt: '', updatedBy: '', revision: 1, ...o });
   const content = o => ({ id: 'c' + Math.random(), title: 'C', productionStatus: 'planned', plannedPublishDate: null, responsible: null, primaryMember: 'Юля', updatedAt: '2026-11-18T00:00:00Z', ...o });
   const input = {
-    memberName: 'Юля', now, jobs: [], assets: [], shoots: [], instagram: { status: 'connected', tokenExpiresAt: '2026-11-25T00:00:00Z', lastError: null },
-    tasks: [task({ id: 'over' }), task({ id: 'today', dueDate: '2026-11-19', assignee: 'Марк' }), task({ id: 'done', status: 'done' }), task({ id: 'arch', archivedAt: 'x' }), task({ id: 'later', dueDate: '2026-11-30' })],
+    memberName: 'Юля', now, jobs: [], assets: [], instagram: { status: 'connected', tokenExpiresAt: '2026-11-25T00:00:00Z', lastError: null },
+    shoots: [{ id: 'today', title: 'S', date: '2026-11-19', time: '15:00', status: 'Запланировано', participants: ['Юля'] }, { id: 'tomorrow', title: 'S', date: '2026-11-20', time: '10:00', status: 'Запланировано', participants: ['Марк'] }, { id: 'later', title: 'S', date: '2026-11-21', time: '10:00', status: 'Запланировано', participants: ['Юля'] }, { id: 'off', title: 'S', date: '2026-11-19', time: '10:00', status: 'Отменено', participants: ['Юля'] }],
     content: [content({ id: 'await', productionStatus: 'awaiting_feedback' }), content({ id: 'late', plannedPublishDate: '2026-11-17', productionStatus: 'approved' }), content({ id: 'pub', plannedPublishDate: '2026-11-17', productionStatus: 'published' })],
   };
   const all = N.buildNotifications({ ...input, caps });
   const keys = all.map(n => n.key.split(':').slice(0, 2).join(':'));
-  for (const k of ['task-overdue:over', 'task-due:today', 'content-awaiting:await', 'content-late:late']) assert.ok(keys.includes(k), 'has ' + k);
-  for (const k of ['task-overdue:done', 'task-overdue:arch', 'task-due:later', 'content-late:pub']) assert.ok(!keys.some(x => x.startsWith(k)), 'no ' + k);
+  for (const k of ['shoot-soon:today', 'shoot-soon:tomorrow', 'content-awaiting:await', 'content-late:late']) assert.ok(keys.includes(k), 'has ' + k);
+  for (const k of ['shoot-soon:later', 'shoot-soon:off', 'content-late:pub']) assert.ok(!keys.some(x => x.startsWith(k)), 'no ' + k);
+  assert.ok(!all.some(n => n.key.startsWith('task-')), 'no task notifications: the Задачник is gone');
   assert.ok(all.some(n => n.key.startsWith('ig-token:')), 'token expiry warning for admin');
   assert.equal(all[0].mine, true, 'own items first');
   const viewer = N.buildNotifications({ ...input, caps: R.capsFor('viewer', false) });

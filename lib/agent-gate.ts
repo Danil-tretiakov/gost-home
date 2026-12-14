@@ -9,8 +9,8 @@ import { sameSecret, SESSION_COOKIE, signSession, strongSecret } from './session
  * Never allowed: DELETE, finance, team, settings, backup, integrations, AI, sign-in.
  */
 const ALLOWED: Record<string, string[]> = {
-  GET: ['/api/tasks', '/api/tasks/folders', '/api/content', '/api/shoots'],
-  POST: ['/api/tasks', '/api/content', '/api/content/status', '/api/shoots'],
+  GET: ['/api/content', '/api/shoots'],
+  POST: ['/api/content', '/api/content/status', '/api/shoots'],
 };
 export const AGENT_TOKEN_MIN = 32;
 
