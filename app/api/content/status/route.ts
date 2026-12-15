@@ -11,7 +11,7 @@ import { resyncQuietly } from '../../../../lib/resync';
 
 export const dynamic = 'force-dynamic';
 
-/** Moves one item to another production stage. Publication needs the actual date; it is never inferred. */
+/** Moves one item to another production stage. Publication needs the actual date here. (A Reels whose day went by without «Выложено» is marked on its planned day by lib/resync.ts.) */
 export async function POST(req: Request) {
   if (!sameOrigin(req)) return forbidden(req);
   // Editors move items between any allowed stages; reviewers only decide on items waiting for feedback.

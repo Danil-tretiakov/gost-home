@@ -13,13 +13,15 @@ import { planForMonth, type PlanSettings } from './plan-settings';
  *   since their last one, unless their remaining monthly quota would no longer fit at that pace in the rest of the month;
  * - when all monthly targets are used up, Марк closes the remaining days;
  * - facts win: published items stay on their actual date and move the rotation (e.g. Юля out on 2 Dec instead of Лиза);
- * - a not-yet-published item already dated today stays today (that post is being prepared right now).
+ * - a not-yet-published item already dated today stays today (that post is being prepared right now);
+ * - a day that is over without «Выложено» counts as published on that day (overdueToPublish below, Данил, 15 Dec 2026),
+ *   so a forgotten mark no longer shifts everyone after it.
  * Within one actor the most ready video goes first (approved → … → planned), then the older date.
  */
 
 export type ScheduleItem = {
   id: string; revision?: number; type: string; primaryMember: string; productionStatus: string;
-  plannedPublishDate: string | null; publishedAt: string | null; createdAt?: string;
+  plannedPublishDate: string | null; publishedAt: string | null; createdAt?: string; updatedAt?: string;
 };
 
 export type DaySlot = { date: string; member: string; itemId: string | null; title?: string };
@@ -36,6 +38,33 @@ const SPACING = 3;
 
 /** Is this item scheduled by the plan (Reels, still to be published)? */
 export const isSchedulable = (i: ScheduleItem) => i.type === 'reel' && i.productionStatus !== 'published' && i.productionStatus !== 'cancelled';
+
+/** Stages where the video exists (filmed or later) but is not marked «Выложено». «Сценарий» is not filmed yet, so it cannot have gone out. */
+const AUTO_PUBLISH_FROM = ['shot', 'editing', 'awaiting_feedback', 'changes_requested', 'approved'];
+/** Calendar day in Phuket of a stored timestamp (Thailand is UTC+7 all year, no daylight saving). */
+const phuketDay = (ms: number) => new Date(ms + 7 * 3_600_000).toISOString().slice(0, 10);
+
+/**
+ * Reels whose publish day is over while nobody pressed «Выложено» (Данил, 15 Dec 2026: «если я забыл отметить, пусть
+ * отмечается выложенным», otherwise the rotation shifts). They are marked published on their planned day (lib/resync.ts),
+ * which keeps the plan exactly as it was. Left to the schedule instead, which gives them a new day as before:
+ * - «Сценарий» (nothing filmed yet);
+ * - an item changed after its day, e.g. «Выложено» taken back: someone has already looked at it, so it is not marked again;
+ * - a day that already has a published Reels (another video went out instead). At most one item per day.
+ */
+export function overdueToPublish<T extends ScheduleItem>(items: T[], today: string): T[] {
+  const taken = new Set(items.filter(i => i.type === 'reel' && i.productionStatus === 'published' && i.publishedAt).map(i => i.publishedAt!));
+  const untouched = (i: T) => { const t = Date.parse(i.updatedAt ?? ''); return !Number.isFinite(t) || phuketDay(t) <= i.plannedPublishDate!; };
+  const due = items.filter(i => i.type === 'reel' && AUTO_PUBLISH_FROM.includes(i.productionStatus) && !!i.plannedPublishDate && i.plannedPublishDate < today && untouched(i))
+    .sort((a, b) => a.plannedPublishDate!.localeCompare(b.plannedPublishDate!) || READY.indexOf(a.productionStatus) - READY.indexOf(b.productionStatus)
+      || (a.createdAt ?? '').localeCompare(b.createdAt ?? '') || a.id.localeCompare(b.id));
+  const out: T[] = [];
+  for (const i of due) if (!taken.has(i.plannedPublishDate!)) { taken.add(i.plannedPublishDate!); out.push(i); }
+  return out;
+}
+
+/** Does any Reels still to be published carry a day that is already over? Then the stored schedule needs a catch-up (lib/resync.ts). */
+export const hasPastDates = (items: ScheduleItem[], today: string) => items.some(i => isSchedulable(i) && !!i.plannedPublishDate && i.plannedPublishDate < today);
 
 /**
  * Day-by-day plan from `today` for `horizon` days. Returns one slot per day: who publishes and which item (null = the

@@ -5,7 +5,7 @@ async function load(entry) {
   const out = await build({ entryPoints: [entry], bundle: true, write: false, platform: 'neutral', format: 'esm', target: 'es2022' });
   return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
 }
-const { publishPlan, resyncChanges } = await load('lib/publish-plan.ts');
+const { publishPlan, resyncChanges, overdueToPublish, hasPastDates } = await load('lib/publish-plan.ts');
 const { DEFAULT_PLAN, planForMonth } = await load('lib/plan-settings.ts');
 
 const reel = (id, member, status, planned, published = null) => ({ id, revision: 1, type: 'reel', primaryMember: member, productionStatus: status, plannedPublishDate: planned, publishedAt: published });
@@ -69,5 +69,46 @@ assert.ok(changes.every(c => c.date && c.date >= today));
   const close = liza.filter((d, k) => k > 0 && (Date.parse(d) - Date.parse(liza[k - 1])) / 864e5 < 3 && d >= '2026-12-14');
   assert.ok(close.filter(d => d.startsWith('2026-12')).length <= 1 && close.filter(d => d.startsWith('2027-01')).length <= 1, 'Лиза every other day: ' + close.join(', '));
   assert.deepEqual(waiting.map(i => plan14.find(s => s.itemId === i.id)?.date).filter(Boolean).length, waiting.length, 'every waiting video keeps a day');
+
+  // 15 Dec 2026 (Данил: «если я забыл отметить, пусть отмечается выложенным, а то всё сбивается»): the dates stored by the
+  // 14 Dec resync, then Александр's video of 14 Dec went out and nobody pressed «Выложено». Forgotten, the next day re-plans
+  // everyone; marked on its day, nothing moves.
+  const moved = new Map(resyncChanges(all, '2026-12-14', norms).map(c => [c.id, c.date]));
+  const stored = all.map(i => moved.has(i.id) ? { ...i, plannedPublishDate: moved.get(i.id) } : i);
+  assert.deepEqual(publishPlan(stored, '2026-12-14', norms, 108), plan14, 'stored dates are the 14 Dec plan');
+  const forgotten = publishPlan(stored, '2026-12-15', norms, 107);
+  assert.notDeepEqual(forgotten.map(s => s.member), plan14.slice(1).map(s => s.member), 'a forgotten mark shifts the plan (the old behaviour)');
+  const marked = overdueToPublish(stored, '2026-12-15');
+  assert.deepEqual(marked.map(i => i.id), ['w0'], 'only the 14 Dec video is overdue');
+  const after = stored.map(i => marked.includes(i) ? { ...i, productionStatus: 'published', publishedAt: i.plannedPublishDate } : i);
+  assert.deepEqual(publishPlan(after, '2026-12-15', norms, 107), plan14.slice(1), 'marked on its day: every later day stays as planned');
+  assert.deepEqual(resyncChanges(after, '2026-12-15', norms), [], 'and no stored date has to change');
+  assert.equal(hasPastDates(stored, '2026-12-15'), true);
+  assert.equal(hasPastDates(after, '2026-12-15'), false);
+}
+
+// Which overdue Reels are marked «Выложено» by themselves.
+{
+  const at = (iso) => iso + 'T05:00:00.000Z'; // noon in Phuket
+  const item = (id, status, planned, extra = {}) => ({ ...reel(id, 'Лиза', status, planned), updatedAt: at('2026-12-01'), createdAt: at('2026-12-01'), ...extra });
+  const items = [
+    item('pub', 'published', '2026-12-14', { publishedAt: '2026-12-14' }),
+    item('due', 'approved', '2026-12-15'),
+    item('edit', 'editing', '2026-12-12'),
+    item('fb', 'awaiting_feedback', '2026-12-07'),
+    item('shot', 'shot', '2026-12-06'),
+    item('script', 'planned', '2026-12-13'),                                   // «Сценарий»: not filmed, can't have gone out
+    item('busy', 'approved', '2026-12-14'),                                    // 14 Dec already has a published Reels
+    item('back', 'approved', '2026-12-11', { updatedAt: '2026-12-11T17:00:00.000Z' }), // changed at 00:00 on 12 Dec (Phuket): «Выложено» taken back
+    item('late', 'approved', '2026-12-10', { updatedAt: '2026-12-10T16:59:00.000Z' }), // last change 23:59 on its own day: still untouched
+    item('a09', 'editing', '2026-12-09'), item('b09', 'approved', '2026-12-09'),       // two on one day: the more ready one
+    item('today', 'approved', '2026-12-16'),                                   // its day is not over yet
+    item('none', 'approved', null),
+    item('gone', 'cancelled', '2026-12-08'), item('pause', 'paused', '2026-12-05'),
+    { ...item('yt', 'editing', '2026-12-04'), type: 'youtube' },
+  ];
+  assert.deepEqual(overdueToPublish(items, '2026-12-16').map(i => i.id), ['shot', 'fb', 'b09', 'late', 'edit', 'due']);
+  assert.deepEqual(overdueToPublish(items, '2026-12-15').map(i => i.id), ['shot', 'fb', 'b09', 'late', 'edit'], 'the day itself is not over');
+  assert.equal(overdueToPublish(items.filter(i => i.id !== 'pub'), '2026-12-16').some(i => i.id === 'busy'), true, 'a free day is marked');
 }
 console.log('publish-plan: ok');
