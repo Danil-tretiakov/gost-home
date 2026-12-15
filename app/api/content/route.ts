@@ -7,7 +7,7 @@ import { parseContentInput } from '../../../lib/content-values';
 import { storeShootValues } from '../../../lib/shoot-values';
 import { toClient } from '../../../lib/content-client';
 import { buildReviewTurns } from '../../../lib/review-turn';
-import { resyncQuietly } from '../../../lib/resync';
+import { catchUpSchedule, resyncQuietly } from '../../../lib/resync';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,11 +23,13 @@ export async function GET() {
   try {
     const editor = await internalReader();
     const db = getDb();
-    const [rows, parts, versions, returns] = await Promise.all([
+    const [loaded, parts, versions, returns] = await Promise.all([
       db.select().from(contentItems), db.select().from(contentParticipants),
       db.select({ contentId: editVersions.contentId, id: editVersions.id, number: editVersions.number }).from(editVersions),
       db.select({ contentId: feedbackComments.contentId, versionId: feedbackComments.versionId, at: feedbackComments.at }).from(feedbackComments).where(eq(feedbackComments.kind, 'changes_requested')),
     ]);
+    // A publish day went by without «Выложено»: it is marked and the plan re-checked before the list goes out (lib/resync.ts).
+    const rows = await catchUpSchedule(loaded);
     const byItem = new Map<string, string[]>();
     for (const p of parts) byItem.set(p.contentId, [...(byItem.get(p.contentId) ?? []), p.member]);
     const turns = buildReviewTurns(versions, returns);
