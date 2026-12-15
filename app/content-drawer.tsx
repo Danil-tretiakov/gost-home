@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { SHOOT_TEAM } from '../lib/shoot-team';
 import { allowedTransitions, CONTENT_STATUSES, CONTENT_STATUS_LABELS, CONTENT_TYPE_LABELS, type ContentStatus } from '../lib/content-status';
-import PlacePhotos from './place-photos-field';
+import PlacePhotosEditor from './place-photos-editor';
 import { api, bangkokToday, defaultPublishedAt, type ContentDraft, type ContentItem, type Shoot } from './workspace-types';
 
 type Version = { id: string; number: number; driveUrl: string; note: string; createdAt: string; createdBy: string };
@@ -146,7 +146,7 @@ export default function ContentDrawer({ draft: initial, shoots, canEdit, canRevi
               <input type="checkbox" checked={draft.participants.includes(name)} onChange={e => setDraft({ ...draft, participants: e.target.checked ? [...draft.participants, name] : draft.participants.filter(p => p !== name) })} />{name}</label>)}
           </fieldset>
           <label>Объекты и локации (для внутренней работы, через запятую)<input maxLength={2000} value={draft.places.join(', ')} onChange={e => setDraft({ ...draft, places: e.target.value.split(',').map(s => s.trimStart()) })} /></label>
-          {canEdit && <PlacePhotos places={draft.places} />}
+          {!isNew && canReadInternal && <PlacePhotosEditor places={draft.places} canEdit={canEdit} />}
           <label>Сценарий, описание, референсы<textarea rows={6} maxLength={10000} value={draft.description} onChange={e => setDraft({ ...draft, description: e.target.value })} /></label>
         </fieldset>
         {error && <p role="alert" className="error">{error}</p>}
