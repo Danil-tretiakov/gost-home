@@ -2,7 +2,7 @@
 import { useState } from 'react';
 
 /** One script for actors: readable text with «Копировать» and «Скачать .txt». */
-export default function ScriptCard({ n, title, text }: { n: number; title: string; text: string }) {
+export default function ScriptCard({ n, title, text, photo = null, place = '' }: { n: number; title: string; text: string; photo?: string | null; place?: string }) {
   const [copied, setCopied] = useState(false);
   const full = `${title}\n\n${text}`;
   async function copy() {
@@ -21,7 +21,7 @@ export default function ScriptCard({ n, title, text }: { n: number; title: strin
     document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
   }
   return <details className="script-card" open={n === 1}>
-    <summary><span className="script-n">Сценарий {n}</span><span className="script-title">{title}</span></summary>
+    <summary>{photo && <a className="script-photo" href={photo} target="_blank" rel="noopener" title={`Фото локации${place ? ': ' + place : ''}. Нажмите, чтобы открыть крупно`} onClick={e => e.stopPropagation()}><img src={photo} alt={`Локация${place ? ': ' + place : ''}`} loading="lazy" width={96} height={96} /></a>}<span className="script-head"><span className="script-n">Сценарий {n}</span><span className="script-title">{title}</span></span></summary>
     <div className="script-body">{text}</div>
     <div className="script-actions"><button type="button" onClick={copy}>{copied ? 'Скопировано ✓' : 'Копировать'}</button><button type="button" onClick={download}>Скачать .txt</button></div>
   </details>;
