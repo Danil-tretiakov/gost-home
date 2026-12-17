@@ -353,7 +353,8 @@ button.tick:hover{border-color:var(--accent);background:var(--accent-soft)}butto
 .left-card>.hint{margin:8px 0 0;font-size:11px}
 /* «Осталось» sits right of the calendar when there is room, otherwise wraps below */
 /* Calendar gets the room (it holds the most), side cards stay narrow; «Осталось» wraps below rather than squeezing the calendar */
-@media(min-width:1101px){.plan-top{display:flex;flex-wrap:wrap}.plan-top>*{box-sizing:border-box}.plan-top>.members-card:first-child{flex:0 0 270px;min-width:0}.plan-top>.mini-cal{flex:1 1 560px;max-width:780px;min-width:560px}.plan-top>.left-card{flex:1 1 220px;max-width:300px;min-width:0}}
+/* Участники, календарь месяца и «Осталось» всегда в одну линию: календарь сжимается, а не выталкивает «Осталось» вниз. */
+@media(min-width:1101px){.plan-top{display:grid;grid-template-columns:minmax(230px,270px) minmax(0,780px) minmax(200px,300px);align-items:stretch}.plan-top>*{box-sizing:border-box;min-width:0}}
 .plan-top .members-card .members-table th,.plan-top .members-card .members-table td{padding:4px 4px}
 .plan-top .mini-cal-cell{container-type:inline-size}
 .plan-top .mc-item{font-size:min(9px,14cqw)}
