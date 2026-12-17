@@ -220,7 +220,7 @@ function ContentPlan({ items, allItems, shoots, summary, month, plan, canEdit, a
     <div className="plan-top">
       <section className="members-card"><div className="card-head"><h2>Участники · {monthLabel(month)}</h2></div>
         <div className="table-wrap"><table className="ntable members-table">
-          <thead><tr><th>Участник</th><th>План</th><th>Доля</th><th>Осталось</th></tr></thead>
+          <thead><tr><th>Участник</th><th>План</th><th>Доля</th><th title="Осталось">Ост.</th></tr></thead>
           <tbody>{summary.members.filter(m => m.target > 0 || m.shot > 0 || m.published > 0 || m.scheduled > 0).map(m => <tr key={m.member}>
             <td><span className="person"><i className="dot" style={{ background: color(m.member) }} />{m.member}</span></td>
             <td>{m.target}</td><td className="share">{planTotal > 0 ? Math.round(m.target / planTotal * 100) + '%' : '—'}</td><td><b>{m.remaining}</b></td></tr>)}</tbody>
