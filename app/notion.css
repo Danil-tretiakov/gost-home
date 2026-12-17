@@ -355,12 +355,12 @@ button.tick:hover{border-color:var(--accent);background:var(--accent-soft)}butto
 /* «Осталось» sits right of the calendar when there is room, otherwise wraps below */
 /* Calendar gets the room (it holds the most), side cards stay narrow; «Осталось» wraps below rather than squeezing the calendar */
 /* Участники, календарь месяца и «Осталось» всегда в одну линию: календарь сжимается, а не выталкивает «Осталось» вниз. */
-@media(min-width:1000px){.plan-top{display:grid;grid-template-columns:minmax(180px,270px) minmax(0,780px) minmax(170px,300px);gap:12px;align-items:stretch}.plan-top>*{box-sizing:border-box;min-width:0}}
+@media(min-width:1000px){.plan-top{display:grid;grid-template-columns:clamp(180px,22%,270px) minmax(0,1fr) clamp(170px,22%,300px);gap:12px;align-items:stretch}.plan-top>*{box-sizing:border-box;min-width:0}}
 /* Узкий экран (окно ~1200 px с боковым меню): компактнее отступы, чтобы календарю осталось больше места. */
 @media(min-width:1000px) and (max-width:1400px){.plan-top>.members-card,.plan-top>.mini-cal{padding:10px 10px}.plan-top .members-card .members-table th,.plan-top .members-card .members-table td{padding:3px 3px}.plan-top .members-card .card-head h2,.plan-top .mini-cal h2{font-size:13px}}
 .plan-top .members-card .members-table th,.plan-top .members-card .members-table td{padding:4px 4px}
 .plan-top .mini-cal-cell{container-type:inline-size}
-.plan-top .mc-item{font-size:min(9px,14cqw)}
+.plan-top .mc-item{font-size:max(8px,min(9px,14cqw))}
 .left-card .table-wrap{overflow-x:auto}
 .left-card .members-table th,.left-card .members-table td{white-space:nowrap}
 .plan-top .mini-cal-cell{padding:3px 2px}
