@@ -217,7 +217,7 @@ function ContentPlan({ items, allItems, shoots, summary, month, plan, canEdit, a
 
   return <div className="content-plan">
     {autoplanOpen && <AutoplanPanel key={month} month={month} onClose={() => setAutoplanOpen(false)} onApplied={onReload} />}
-    <div className="plan-top">
+    <div className="plan-top-wrap"><div className="plan-top">
       <section className="members-card"><div className="card-head"><h2>Участники · {monthLabel(month)}</h2></div>
         <div className="table-wrap"><table className="ntable members-table">
           <thead><tr><th>Участник</th><th>План</th><th>Доля</th><th title="Осталось">Ост.</th></tr></thead>
@@ -228,7 +228,7 @@ function ContentPlan({ items, allItems, shoots, summary, month, plan, canEdit, a
       </section>
       <MiniCalendar month={month} allItems={allItems} today={today} members={summary.members.filter(m => m.target > 0 || m.published > 0 || m.scheduled > 0).map(m => m.member)} plan={plan} />
       <LeftCard month={month} allItems={allItems} targets={Object.fromEntries(summary.members.map(m => [m.member, m.target]))} />
-    </div>
+    </div></div>
 
     <div className="plan-bar">
       <div className="plan-tools"><button type="button" className={'ghost-btn ' + (showPublished ? 'on' : '')} onClick={() => setShowPublished(v => !v)}><CheckCheck size={14} />{showPublished ? 'К плану' : `Выложено · ${publishedList.length}`}</button></div>

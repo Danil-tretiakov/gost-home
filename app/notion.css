@@ -119,7 +119,7 @@ button.kpi:hover{background:#fbfbfa;border-color:#e3e2de}
 .plan-table th.sortable:hover{color:var(--ink-2)}
 
 /* Content plan */
-.plan-top{display:grid;grid-template-columns:360px minmax(0,580px);gap:16px;align-items:stretch;margin-bottom:8px}
+.plan-top{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:stretch;margin-bottom:8px}
 .members-card{font-size:13px;border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:#fbfbfa;box-sizing:border-box}
 .members-card .members-table{font-size:12px}
 .members-card .members-table th,.members-card .members-table td{padding:4px 6px}
@@ -246,7 +246,6 @@ button.tick:hover{border-color:var(--accent);background:var(--accent-soft)}butto
 .chip{border-color:var(--line)!important;border-radius:4px;color:var(--ink-2)!important}
 
 /* Responsive */
-@media(max-width:999px){.plan-top{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:1100px){.pay-card{position:static;max-width:420px}.platform main.section-main{padding:32px 28px 60px}}
 @media(max-width:760px){
   .platform .side,.platform.collapsed .side{width:100%;padding:8px 10px;border-right:0;border-bottom:1px solid var(--line);gap:0}
@@ -352,12 +351,13 @@ button.tick:hover{border-color:var(--accent);background:var(--accent-soft)}butto
 .left-card td.left-done{color:#4f9a6a}
 .left-card tfoot td{border-top:1px solid var(--line);font-weight:600}
 .left-card>.hint{margin:8px 0 0;font-size:11px}
-/* «Осталось» sits right of the calendar when there is room, otherwise wraps below */
-/* Calendar gets the room (it holds the most), side cards stay narrow; «Осталось» wraps below rather than squeezing the calendar */
 /* Участники, календарь месяца и «Осталось» всегда в одну линию: календарь сжимается, а не выталкивает «Осталось» вниз. */
-@media(min-width:1000px){.plan-top{display:grid;grid-template-columns:clamp(205px,24%,270px) minmax(0,1fr) clamp(170px,22%,300px);gap:12px;align-items:stretch}.plan-top>*{box-sizing:border-box;min-width:0}}
-/* Узкий экран (окно ~1200 px с боковым меню): компактнее отступы, чтобы календарю осталось больше места. */
-@media(min-width:1000px) and (max-width:1400px){.plan-top>.members-card,.plan-top>.mini-cal{padding:10px 10px}.plan-top .members-card .members-table th,.plan-top .members-card .members-table td{padding:3px 3px}.plan-top .members-card .card-head h2,.plan-top .mini-cal h2{font-size:13px}}
+/* Считаем по ширине самой страницы контент-плана, а не окна: при узком окне или увеличенном масштабе браузера карточки не уезжают вниз.
+   Боковые карточки берут ширину по содержимому (до 250 и 230 px, таблицы не обрезаются), календарь занимает остальное. */
+.plan-top-wrap{container-type:inline-size;container-name:plantop}
+@container plantop (min-width:600px){.plan-top{grid-template-columns:fit-content(250px) minmax(220px,1fr) fit-content(230px);gap:12px}.plan-top>*{box-sizing:border-box;min-width:0}}
+/* Узко: компактнее отступы, чтобы календарю осталось больше места. */
+@container plantop (min-width:600px) and (max-width:1000px){.plan-top>.members-card,.plan-top>.mini-cal{padding:10px 10px}.plan-top .members-card .members-table th,.plan-top .members-card .members-table td{padding:3px 3px}.plan-top .members-card .card-head h2,.plan-top .mini-cal h2{font-size:13px}}
 .plan-top .members-card .members-table th,.plan-top .members-card .members-table td{padding:4px 4px}
 .plan-top .mini-cal-cell{container-type:inline-size}
 .plan-top .mc-item{font-size:max(8px,min(9px,14cqw))}
@@ -368,7 +368,7 @@ button.tick:hover{border-color:var(--accent);background:var(--accent-soft)}butto
 .left-card .members-table th,.left-card .members-table td{padding:4px 5px}
 .plan-top .members-card .share{color:var(--muted,#8a8a85)}
 /* side cards fill the row height: table rows spread out instead of leaving an empty block at the bottom */
-@media(min-width:1000px){.plan-top>.members-card{display:flex;flex-direction:column}.plan-top>.members-card>.table-wrap{flex:1;display:flex}.plan-top>.members-card>.table-wrap>table{height:100%}}
+@container plantop (min-width:600px){.plan-top>.members-card{display:flex;flex-direction:column}.plan-top>.members-card>.table-wrap{flex:1;display:flex}.plan-top>.members-card>.table-wrap>table{height:100%}}
 /* Главная: the content-plan calendar, full width and larger */
 .home-cal .mini-cal{max-width:none}
 .home-cal .mini-cal-grid{gap:6px}
