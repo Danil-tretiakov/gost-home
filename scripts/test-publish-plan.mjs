@@ -5,7 +5,7 @@ async function load(entry) {
   const out = await build({ entryPoints: [entry], bundle: true, write: false, platform: 'neutral', format: 'esm', target: 'es2022' });
   return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
 }
-const { publishPlan, resyncChanges, overdueToPublish, hasPastDates } = await load('lib/publish-plan.ts');
+const { VACANT, publishPlan, resyncChanges, overdueToPublish, hasPastDates } = await load('lib/publish-plan.ts');
 const { DEFAULT_PLAN, planForMonth } = await load('lib/plan-settings.ts');
 
 const reel = (id, member, status, planned, published = null) => ({ id, revision: 1, type: 'reel', primaryMember: member, productionStatus: status, plannedPublishDate: planned, publishedAt: published });
@@ -85,6 +85,24 @@ assert.ok(changes.every(c => c.date && c.date >= today));
   assert.deepEqual(resyncChanges(after, '2026-12-15', norms), [], 'and no stored date has to change');
   assert.equal(hasPastDates(stored, '2026-12-15'), true);
   assert.equal(hasPastDates(after, '2026-12-15'), false);
+}
+
+// 22 Dec 2026: Юля and Марк are out (0). Their days stay free instead of going to Марк or over anybody's quota.
+{
+  const norms = { reelsPerMonth: 30, youtubePerMonth: 2, yuliaIntervalDays: 5, members: { 'Юля': 0, 'Лиза': 10, 'Марк': 0, 'Андрей': 4, 'Лада': 0, 'Александр': 4 } };
+  const names = ['Марк', 'Юля', 'Лиза', 'Александр', 'Лада', 'Лиза', 'Юля', 'Марк', 'Лиза', 'Андрей', 'Марк', 'Юля', 'Лиза', 'Александр', 'Лада', 'Лиза', 'Юля', 'Андрей', 'Лиза', 'Александр', 'Андрей'];
+  const out = names.map((m, k) => reel('v' + k, m, 'published', null, '2026-12-' + String(k + 1).padStart(2, '0')));
+  const waiting = ['Лиза', 'Лиза', 'Александр', 'Андрей'].map((m, k) => reel('q' + k, m, 'editing', '2026-12-2' + (3 + k)));
+  const plan22 = publishPlan([...out, ...waiting], '2026-12-22', norms, 101); // to the end of March
+  assert.ok(plan22.every(s => s.member !== 'Марк' && s.member !== 'Юля'), 'paused actors get no day');
+  assert.ok(plan22.every(s => s.member !== VACANT || !s.itemId), 'a free day has no video');
+  const got = (month, m) => plan22.filter(s => s.date.startsWith(month) && s.member === m).length;
+  assert.equal(got('2026-12', VACANT), 4);
+  for (const [month, free] of [['2027-01', 13], ['2027-02', 10], ['2027-03', 13]]) {
+    assert.equal(got(month, VACANT), free, month);
+    for (const m of ['Лиза', 'Андрей', 'Александр']) assert.equal(got(month, m), norms.members[m], month + ' ' + m);
+  }
+  for (const i of waiting) assert.ok(plan22.some(s => s.itemId === i.id), i.id + ' keeps a day');
 }
 
 // Which overdue Reels are marked «Выложено» by themselves.
