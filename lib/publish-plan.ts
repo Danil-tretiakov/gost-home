@@ -121,6 +121,7 @@ export function publishPlan(items: ScheduleItem[], today: string, plan: PlanSett
     }
     return monthTargets.get(month)!;
   };
+  targetsOf(today.slice(0, 7)); // count the free days already used before today's own video is added below
   const interval = Math.max(1, plan.yuliaIntervalDays);
   const slots: DaySlot[] = [];
   let prev: string | null = null;
