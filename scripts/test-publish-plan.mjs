@@ -103,6 +103,12 @@ assert.ok(changes.every(c => c.date && c.date >= today));
     for (const m of ['Лиза', 'Андрей', 'Александр']) assert.equal(got(month, m), norms.members[m], month + ' ' + m);
   }
   for (const i of waiting) assert.ok(plan22.some(s => s.itemId === i.id), i.id + ' keeps a day');
+  // The stored dates are the plan itself, also with today's video pinned: a second resync moves nothing, the free days stay.
+  const dates = new Map(plan22.filter(s => s.itemId).map(s => [s.itemId, s.date]));
+  const kept = [...out, ...waiting.map(i => ({ ...i, plannedPublishDate: dates.get(i.id) }))];
+  assert.equal(plan22[0].itemId, 'q0');
+  assert.deepEqual(publishPlan(kept, '2026-12-22', norms, 101), plan22);
+  assert.deepEqual(resyncChanges(kept, '2026-12-22', norms), []);
 }
 
 // Which overdue Reels are marked «Выложено» by themselves.
