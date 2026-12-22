@@ -12,6 +12,8 @@ import { planForMonth, type PlanSettings } from './plan-settings';
  * - and not «через один» where it can be avoided (Данил, 14 Dec 2026): an actor waits until two other Reels have gone out
  *   since their last one, unless their remaining monthly quota would no longer fit at that pace in the rest of the month;
  * - when all monthly targets are used up, Марк closes the remaining days;
+ * - while Марк is paused (target 0), days nobody has a quota for stay free (VACANT), spread evenly like one more actor,
+ *   until Данил gives them to someone (22 Dec 2026);
  * - facts win: published items stay on their actual date and move the rotation (e.g. Юля out on 2 Dec instead of Лиза);
  * - a not-yet-published item already dated today stays today (that post is being prepared right now);
  * - a day that is over without «Выложено» counts as published on that day (overdueToPublish below, Данил, 15 Dec 2026),
@@ -33,6 +35,8 @@ const daysIn = (d: string) => new Date(Date.UTC(Number(d.slice(0, 4)), Number(d.
 const READY = ['approved', 'awaiting_feedback', 'changes_requested', 'editing', 'shot', 'planned', 'paused'];
 const YULIA = 'Юля';
 const FILLER = 'Марк';
+/** Takes the place of an actor on the days no active actor covers. Never stored: a free slot has no item. */
+export const VACANT = 'Свободно';
 /** Days between two posts of the same actor when possible: 3 = at least two other Reels in between («не через один»). */
 const SPACING = 3;
 
@@ -104,7 +108,19 @@ export function publishPlan(items: ScheduleItem[], today: string, plan: PlanSett
   for (const extra of pinnedToday.slice(1)) queue.set(extra.primaryMember, [extra, ...(queue.get(extra.primaryMember) ?? [])]);
 
   const monthTargets = new Map<string, Record<string, number>>();
-  const targetsOf = (month: string) => { if (!monthTargets.has(month)) monthTargets.set(month, planForMonth(plan, month).members); return monthTargets.get(month)!; };
+  const targetsOf = (month: string) => {
+    if (!monthTargets.has(month)) {
+      const members = planForMonth(plan, month).members;
+      const free = daysIn(month + '-01') - Object.values(members).reduce((a, k) => a + k, 0);
+      monthTargets.set(month, (members[FILLER] ?? 0) === 0 && free > 0 ? { ...members, [VACANT]: free } : members);
+      // Days already gone that did not use an active actor's quota (posts of paused actors, extra posts) used up free ones.
+      if (month === today.slice(0, 7)) {
+        const quotaUsed = Object.entries(members).reduce((a, [m, k]) => a + Math.min(k, monthCount.get(month + '|' + m) ?? 0), 0);
+        monthCount.set(month + '|' + VACANT, Math.max(0, Number(today.slice(8)) - 1 - quotaUsed));
+      }
+    }
+    return monthTargets.get(month)!;
+  };
   const interval = Math.max(1, plan.yuliaIntervalDays);
   const slots: DaySlot[] = [];
   let prev: string | null = null;
@@ -154,7 +170,8 @@ export function publishPlan(items: ScheduleItem[], today: string, plan: PlanSett
       const mustGo = (m: string) => left(m) > Math.floor((daysLeft - 2) / SPACING) + 1;
       member = (cand.find(c => c.m !== prev && mustGo(c.m)) ?? cand.find(c => gap(c.m) >= SPACING) ?? cand.find(c => c.m !== prev) ?? cand[0])?.m;
     }
-    // All monthly targets are used up: Марк closes the day (fallback: whoever has the most videos waiting).
+    // All monthly targets are used up: Марк closes the day, or it stays free while he is paused (fallback: whoever has the most videos waiting).
+    if (!member && VACANT in targets) member = VACANT;
     if (!member) member = (targets[FILLER] ?? 0) > 0 && prev !== FILLER ? FILLER
       : [...queue.entries()].filter(([m]) => m !== prev).sort((a, b) => b[1].length - a[1].length)[0]?.[0] ?? FILLER;
     slots.push(take(member, date));
@@ -165,7 +182,7 @@ export function publishPlan(items: ScheduleItem[], today: string, plan: PlanSett
   const rest = [...queue.values()].flat();
   for (const item of rest) {
     const open = (s: DaySlot) => !s.itemId && s.date > today;
-    const free = slots.find(s => open(s) && s.member === FILLER) ?? slots.find(s => open(s) && s.member !== YULIA);
+    const free = slots.find(s => open(s) && (s.member === FILLER || s.member === VACANT)) ?? slots.find(s => open(s) && s.member !== YULIA);
     if (!free) break;
     free.member = item.primaryMember; free.itemId = item.id;
   }

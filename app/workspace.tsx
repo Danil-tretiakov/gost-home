@@ -7,7 +7,7 @@ import { SHOOT_TEAM } from '../lib/shoot-team';
 import { allowedTransitions, CONTENT_STATUS_LABELS, CONTENT_TYPE_LABELS, type ContentStatus } from '../lib/content-status';
 import { monthSummary } from '../lib/content-metrics';
 import { DEFAULT_PLAN, type PlanSettings } from '../lib/plan-settings';
-import { nextYoutubeDay, publishPlan } from '../lib/publish-plan';
+import { nextYoutubeDay, publishPlan, VACANT } from '../lib/publish-plan';
 import { AiStudio, AutoplanPanel, BackupPanel, IntegrationsPanel } from './workspace-panels';
 import { api, bangkokToday, dayLabel, monthLabel, newContentDraft, type ClientAccess, type ContentDraft, type ContentItem, type Shoot, shiftMonth } from './workspace-types';
 import { TeamPanel } from './team-panel';
@@ -303,7 +303,7 @@ function MiniCalendar({ month: startMonth, allItems, today, members, plan }: { m
   for (const slot of horizon ? publishPlan(allItems, today, plan, Math.max(120, horizon)) : []) {
     if (!slot.date.startsWith(month) || slot.itemId) continue;
     if (byDateMember.get(slot.date)?.size) continue;
-    byDateMember.set(slot.date, new Map([[slot.member, { title: 'нужно подготовить ролик', ready: false, planned: true }]]));
+    byDateMember.set(slot.date, new Map([[slot.member, { title: slot.member === VACANT ? 'актёр не назначен' : 'нужно подготовить ролик', ready: false, planned: true }]]));
   }
   const rows = SHOOT_TEAM.filter(([name]) => members.includes(name));
   const perDay = Math.max(1, ...[...byDateMember.values()].map(m => m.size));
@@ -320,7 +320,7 @@ function MiniCalendar({ month: startMonth, allItems, today, members, plan }: { m
         const forDate = date ? byDateMember.get(date) : undefined;
         return <div key={idx} className={'mini-cal-cell' + (date ? '' : ' empty') + (date === today ? ' today' : '')}>
           {date && <><span className="mini-cal-day">{Number(date.slice(8))}</span>
-            {Array.from({ length: perDay }, (_, k) => { const name = rows.map(r => r[0]).filter(n => forDate?.has(n))[k]; const e = name ? forDate?.get(name) : undefined; return <div key={k} className="mc-row">
+            {Array.from({ length: perDay }, (_, k) => { const name = [...rows.map(r => r[0]), VACANT].filter(n => forDate?.has(n))[k]; const e = name ? forDate?.get(name) : undefined; return <div key={k} className="mc-row">
               {e && name && <span className={'mc-item' + (e.planned ? ' planned' : '')} style={{ '--c': color(name) } as React.CSSProperties} title={`${name}: ${e.title}`}>
                 <i className={'rdot ' + (e.ready ? 'ready' : 'pending')} />{name}</span>}
             </div>; })}</>}
