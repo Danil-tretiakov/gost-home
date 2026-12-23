@@ -110,7 +110,7 @@ export default function Workspace({ access }: { access: ClientAccess }) {
         </header>
         {error && <div role="alert" className="error">{error} <button className="small" onClick={() => { setLoading(true); load(); }}>Повторить</button></div>}
         {loading ? <div className="skeleton" aria-busy="true">Загружаем…</div> :
-          section === 'home' ? <Home summary={summary} items={items} shoots={shoots} today={today} month={month} plan={plan} onGo={go} /> :
+          section === 'home' ? <Home summary={summary} items={items} shoots={shoots} today={today} month={month} setMonth={setMonth} plan={plan} onGo={go} /> :
           section === 'content' ? <ContentPlan plan={plan} items={visible} allItems={items} shoots={shoots} summary={summary} month={month} setMonth={setMonth} canEdit={canEdit} access={access} onOpen={open} onReschedule={reschedule} onQuick={quickStatus} onAdd={() => setDrawer(newContentDraft({ plannedPublishDate: null }))} onReload={load} /> :
           section === 'approval' ? <Approval items={visible} shoots={shoots} canEdit={canEdit} summary={summary} month={month} onOpen={open} onReschedule={reschedule} onQuick={quickStatus} /> :
           section === 'ai' ? <AiStudio items={items} canEdit={canEdit} canRead={internal} /> :
@@ -133,7 +133,7 @@ function titleOf(s: Section) {
 
 type Summary = ReturnType<typeof monthSummary>;
 
-function Home({ summary, items, shoots, today, month, plan, onGo }: { summary: Summary; items: ContentItem[]; shoots: Shoot[]; today: string; month: string; plan: PlanSettings; onGo: (s: Section) => void }) {
+function Home({ summary, items, shoots, today, month, setMonth, plan, onGo }: { summary: Summary; items: ContentItem[]; shoots: Shoot[]; today: string; month: string; setMonth: (m: string) => void; plan: PlanSettings; onGo: (s: Section) => void }) {
   const targets = Object.fromEntries(summary.members.map(m => [m.member, m.target]));
   const left = leftRows(month, items, targets);
   const toShoot = left.reduce((a, r) => a + r.left[0], 0), toEdit = left.reduce((a, r) => a + r.left[1], 0);
@@ -146,7 +146,7 @@ function Home({ summary, items, shoots, today, month, plan, onGo }: { summary: S
       <Kpi icon={PackageCheck} tone="amber" label="Готовый запас" value={summary.readyStock} note={summary.coverage.upcomingSlots ? `обеспечено слотов подряд: ${summary.coverage.coveredSlots} из ${summary.coverage.upcomingSlots}` : 'будущих слотов нет'} onClick={() => onGo('content')} />
       <Kpi icon={Camera} tone="red" label={`Осталось снять · ${monthLabel(month)}`} value={toShoot} note={`смонтировать ${toEdit} · съёмок на неделе ${weekShoots}`} onClick={() => onGo('shoots')} />
     </div>
-    <div className="home-cal"><MiniCalendar month={month} allItems={items} today={today} members={summary.members.filter(m => m.target > 0 || m.published > 0 || m.scheduled > 0).map(m => m.member)} plan={plan} /></div>
+    <div className="home-cal"><MiniCalendar month={month} setMonth={setMonth} allItems={items} today={today} members={summary.members.filter(m => m.target > 0 || m.published > 0 || m.scheduled > 0).map(m => m.member)} plan={plan} /></div>
   </div>;
 }
 
@@ -196,7 +196,7 @@ function planTable(list: PlanRow[], ctx: RowCtx, sortCtx?: { sort: { key: SortKe
 const STAGE_SORT_ORDER: Record<string, number> = { planned: 0, shot: 1, editing: 1, awaiting_feedback: 2, approved: 3 };
 
 /** Контент-план: members card, a month calendar, and one flat sortable list of everything still in the pipeline — no month switcher, Данил found it confusing to keep searching across months. */
-function ContentPlan({ items, allItems, shoots, summary, month, plan, canEdit, access, onOpen, onReschedule, onQuick, onAdd, onReload }: { plan: PlanSettings; items: ContentItem[]; allItems: ContentItem[]; shoots: Shoot[]; summary: Summary; month: string; setMonth: (m: string) => void; canEdit: boolean; access: ClientAccess; onOpen: (i: ContentItem) => void; onReschedule: (i: ContentItem, d: string | null) => void; onQuick: (i: ContentItem, to: ContentStatus) => void; onAdd: () => void; onReload: () => void }) {
+function ContentPlan({ items, allItems, shoots, summary, month, setMonth, plan, canEdit, access, onOpen, onReschedule, onQuick, onAdd, onReload }: { plan: PlanSettings; items: ContentItem[]; allItems: ContentItem[]; shoots: Shoot[]; summary: Summary; month: string; setMonth: (m: string) => void; canEdit: boolean; access: ClientAccess; onOpen: (i: ContentItem) => void; onReschedule: (i: ContentItem, d: string | null) => void; onQuick: (i: ContentItem, to: ContentStatus) => void; onAdd: () => void; onReload: () => void }) {
   const [autoplanOpen, setAutoplanOpen] = useState(false);
   const [who, setWho] = useState('');
   const [showPublished, setShowPublished] = useState(false);
@@ -221,12 +221,12 @@ function ContentPlan({ items, allItems, shoots, summary, month, plan, canEdit, a
       <section className="members-card"><div className="card-head"><h2>Участники · {monthLabel(month)}</h2></div>
         <div className="table-wrap"><table className="ntable members-table">
           <thead><tr><th>Участник</th><th>План</th><th>Доля</th><th title="Осталось">Ост.</th></tr></thead>
-          <tbody>{summary.members.filter(m => m.target > 0 || m.shot > 0 || m.published > 0 || m.scheduled > 0).map(m => <tr key={m.member}>
+          <tbody>{summary.members.filter(m => m.target > 0).map(m => <tr key={m.member}>
             <td><span className="person"><i className="dot" style={{ background: color(m.member) }} />{m.member}</span></td>
             <td>{m.target}</td><td className="share">{planTotal > 0 ? Math.round(m.target / planTotal * 100) + '%' : '—'}</td><td><b>{m.remaining}</b></td></tr>)}</tbody>
         </table></div>
       </section>
-      <MiniCalendar month={month} allItems={allItems} today={today} members={summary.members.filter(m => m.target > 0 || m.published > 0 || m.scheduled > 0).map(m => m.member)} plan={plan} />
+      <MiniCalendar month={month} setMonth={setMonth} allItems={allItems} today={today} members={summary.members.filter(m => m.target > 0 || m.published > 0 || m.scheduled > 0).map(m => m.member)} plan={plan} />
       <LeftCard month={month} allItems={allItems} targets={Object.fromEntries(summary.members.map(m => [m.member, m.target]))} />
     </div></div>
 
@@ -234,7 +234,7 @@ function ContentPlan({ items, allItems, shoots, summary, month, plan, canEdit, a
       <div className="plan-tools"><button type="button" className={'ghost-btn ' + (showPublished ? 'on' : '')} onClick={() => setShowPublished(v => !v)}><CheckCheck size={14} />{showPublished ? 'К плану' : `Выложено · ${publishedList.length}`}</button></div>
     </div>
     <div className="who-chips" role="group" aria-label="Ведущий"><button type="button" className={'who-chip ' + (who === '' ? 'on' : '')} onClick={() => setWho('')}>Все ведущие</button>
-      {summary.members.filter(m => m.target > 0 || m.published > 0 || m.scheduled > 0).map(m => <button type="button" key={m.member} className={'who-chip ' + (who === m.member ? 'on' : '')} onClick={() => setWho(who === m.member ? '' : m.member)}><i className="dot" style={{ background: color(m.member) }} />{m.member}</button>)}</div>
+      {summary.members.filter(m => m.member !== VACANT && (m.target > 0 || m.published > 0 || m.scheduled > 0)).map(m => <button type="button" key={m.member} className={'who-chip ' + (who === m.member ? 'on' : '')} onClick={() => setWho(who === m.member ? '' : m.member)}><i className="dot" style={{ background: color(m.member) }} />{m.member}</button>)}</div>
     {sorted.length ? planTable(sorted, ctx, { sort, onSort }) : <p className="empty-line big">{showPublished ? 'Выложенных роликов пока нет.' : 'В работе ничего нет.'}</p>}
     {canEdit && <button className="add-row" onClick={() => onAdd()}><Plus size={14} /> Новый ролик</button>}
   </div>;
@@ -248,7 +248,7 @@ const LEFT_STEPS = [{ label: 'Снять', rank: 2 }, { label: 'Монтаж', r
 function leftRows(month: string, allItems: ContentItem[], targets: Record<string, number>) {
   const mine = (m: string) => allItems.filter(i => i.type === 'reel' && i.primaryMember === m && i.productionStatus !== 'cancelled'
     && (i.productionStatus === 'published' ? (i.publishedAt ?? '').startsWith(month) : (i.plannedPublishDate ?? '').startsWith(month)));
-  return Object.keys(targets).filter(m => (targets[m] ?? 0) > 0).map(m => {
+  return Object.keys(targets).filter(m => m !== VACANT && (targets[m] ?? 0) > 0).map(m => {
     const items = mine(m);
     const left = LEFT_STEPS.map(st => Math.max(0, targets[m] - items.filter(i => (STAGE_RANK[i.productionStatus] ?? 0) >= st.rank).length));
     return { m, left };
@@ -283,8 +283,7 @@ function monthCalendarCells(month: string): (string | null)[] {
 type CalEntry = { title: string; ready: boolean; planned?: boolean };
 
 /** Month calendar: one fixed row per active member (same order every day, from SHOOT_TEAM). Real dated items are solid; empty future days get one dashed planned placeholder. */
-function MiniCalendar({ month: startMonth, allItems, today, members, plan }: { month: string; allItems: ContentItem[]; today: string; members: string[]; plan: PlanSettings }) {
-  const [month, setMonth] = useState(startMonth);
+function MiniCalendar({ month, setMonth, allItems, today, members, plan }: { month: string; setMonth: (m: string) => void; allItems: ContentItem[]; today: string; members: string[]; plan: PlanSettings }) {
   const dateOf = (i: ContentItem) => i.productionStatus === 'published' && i.publishedAt ? i.publishedAt : i.plannedPublishDate;
   const byDateMember = new Map<string, Map<string, CalEntry>>();
   for (const i of allItems) {
@@ -312,7 +311,7 @@ function MiniCalendar({ month: startMonth, allItems, today, members, plan }: { m
   return <section className="mini-cal">
     <div className="card-head"><h2>Календарь · {monthLabel(month)}</h2>
       <div className="cal-nav"><button type="button" aria-label="Предыдущий месяц" onClick={() => setMonth(shiftMonth(month, -1))}>‹</button>
-        <button type="button" className="cal-today" onClick={() => setMonth(startMonth)}>Сегодня</button>
+        <button type="button" className="cal-today" onClick={() => setMonth(today.slice(0, 7))}>Сегодня</button>
         <button type="button" aria-label="Следующий месяц" onClick={() => setMonth(shiftMonth(month, 1))}>›</button></div></div>
     <div className="mini-cal-grid">
       {weekdays.map(w => <span key={w} className="mini-cal-wd">{w}</span>)}

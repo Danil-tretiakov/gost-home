@@ -200,6 +200,20 @@ export function publishPlan(items: ScheduleItem[], today: string, plan: PlanSett
   return slots;
 }
 
+/**
+ * How many days of the month each actor has in the calendar: what already went out plus the planned days still ahead
+ * (free ones under VACANT). The one source for «План» in the members table and «Осталось», so they cannot differ from the calendar.
+ */
+export function calendarCounts(items: ScheduleItem[], month: string, today: string, plan: PlanSettings): Record<string, number> {
+  const counts: Record<string, number> = {};
+  const add = (m: string) => { counts[m] = (counts[m] ?? 0) + 1; };
+  const out = new Set<string>();
+  for (const i of items) if (i.type === 'reel' && i.productionStatus === 'published' && i.publishedAt?.startsWith(month)) { add(i.primaryMember); out.add(i.publishedAt); }
+  const days = num(month + '-01') + daysIn(month + '-01') - num(today);
+  if (days > 0) for (const s of publishPlan(items, today, plan, Math.max(120, days))) if (s.date.startsWith(month) && !out.has(s.date)) add(s.member);
+  return counts;
+}
+
 /** The date each schedulable item should have, by item id. */
 export function scheduledDates(items: ScheduleItem[], today: string, plan: PlanSettings): Map<string, string> {
   const out = new Map<string, string>();
