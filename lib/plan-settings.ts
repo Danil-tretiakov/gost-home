@@ -6,6 +6,8 @@ export type PlanSettings = {
   youtubePerMonth: number;
   /** Reels per month by primary presenter. 0 means paused. */
   members: Record<string, number>;
+  /** Months (YYYY-MM) with their own targets instead of `members`, e.g. December while the new norms start in January. */
+  months?: Record<string, Record<string, number>>;
   /** Approximate interval between Юля's publications, in calendar days. */
   yuliaIntervalDays: number;
 };
@@ -22,31 +24,51 @@ export const DEFAULT_PLAN: PlanSettings = {
 const NAMES = SHOOT_TEAM.map(m => m[0]);
 const int = (v: unknown, min: number, max: number) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 
+/** Clean targets with every team member present, or null when a name or number is not acceptable. */
+function parseMembers(input: unknown): Record<string, number> | null {
+  if (!input || typeof input !== 'object') return null;
+  const members: Record<string, number> = {};
+  for (const [name, value] of Object.entries(input as Record<string, unknown>)) {
+    if (!NAMES.includes(name) || !int(value, 0, 200)) return null;
+    members[name] = value as number;
+  }
+  for (const name of NAMES) members[name] ??= 0;
+  return members;
+}
+
 /** Returns a clean PlanSettings or null when the input is not acceptable. Unknown members are rejected. */
 export function parsePlanSettings(input: unknown): PlanSettings | null {
   if (!input || typeof input !== 'object') return null;
   const x = input as Record<string, unknown>;
   if (!int(x.reelsPerMonth, 0, 200) || !int(x.youtubePerMonth, 0, 50) || !int(x.yuliaIntervalDays, 1, 15)) return null;
-  if (!x.members || typeof x.members !== 'object') return null;
-  const members: Record<string, number> = {};
-  for (const [name, value] of Object.entries(x.members as Record<string, unknown>)) {
-    if (!NAMES.includes(name) || !int(value, 0, 200)) return null;
-    members[name] = value as number;
+  const members = parseMembers(x.members);
+  if (!members) return null;
+  const months: Record<string, Record<string, number>> = {};
+  if (x.months !== undefined) {
+    if (!x.months || typeof x.months !== 'object') return null;
+    for (const [month, value] of Object.entries(x.months as Record<string, unknown>)) {
+      const own = parseMembers(value);
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !own) return null;
+      months[month] = own;
+    }
   }
-  for (const name of NAMES) members[name] ??= 0;
-  return { reelsPerMonth: x.reelsPerMonth as number, youtubePerMonth: x.youtubePerMonth as number, yuliaIntervalDays: x.yuliaIntervalDays as number, members };
+  return { reelsPerMonth: x.reelsPerMonth as number, youtubePerMonth: x.youtubePerMonth as number, yuliaIntervalDays: x.yuliaIntervalDays as number, members, ...(Object.keys(months).length ? { months } : {}) };
 }
 
 export function mergePlan(stored: unknown): PlanSettings {
   return parsePlanSettings(stored) ?? DEFAULT_PLAN;
 }
 
+/** The plan with this month's own targets, if it has any. */
+export const withMonthTargets = (plan: PlanSettings, month: string): PlanSettings => plan.months?.[month] ? { ...plan, members: plan.months[month] } : plan;
+
 /**
  * The plan is set for a 30-day month, but a Reels goes out every calendar day (Данил, 3 Dec 2026: «считать по месяцам»).
  * For a given month the total equals its number of days; the difference (+1 in 31-day months, −1/−2 in February) goes to Марк.
  * With Марк paused (0) nobody takes the difference: those days are free and lib/publish-plan.ts shows them as VACANT.
  */
-export function planForMonth(plan: PlanSettings, month: string): PlanSettings {
+export function planForMonth(basePlan: PlanSettings, month: string): PlanSettings {
+  const plan = withMonthTargets(basePlan, month);
   const days = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
   const sum = Object.values(plan.members).reduce((a, n) => a + n, 0);
   const diff = days - sum;
