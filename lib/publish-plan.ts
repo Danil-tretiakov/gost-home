@@ -13,7 +13,7 @@ import { planForMonth, type PlanSettings } from './plan-settings';
  *   since their last one, unless their remaining monthly quota would no longer fit at that pace in the rest of the month;
  * - when all monthly targets are used up, Марк closes the remaining days;
  * - while Марк is paused (target 0), days nobody has a quota for stay free (VACANT), spread evenly like one more actor,
- *   until Данил gives them to someone (22 Dec 2026);
+ *   until Данил gives them to someone (22 Dec 2026): `freeDaysTo` in the plan settings names who takes them in a month;
  * - facts win: published items stay on their actual date and move the rotation (e.g. Юля out on 2 Dec instead of Лиза);
  * - a not-yet-published item already dated today stays today (that post is being prepared right now);
  * - a day that is over without «Выложено» counts as published on that day (overdueToPublish below, Данил, 15 Dec 2026),
@@ -108,15 +108,20 @@ export function publishPlan(items: ScheduleItem[], today: string, plan: PlanSett
   for (const extra of pinnedToday.slice(1)) queue.set(extra.primaryMember, [extra, ...(queue.get(extra.primaryMember) ?? [])]);
 
   const monthTargets = new Map<string, Record<string, number>>();
+  const coverOf = (month: string) => plan.freeDaysTo?.[month];
   const targetsOf = (month: string) => {
     if (!monthTargets.has(month)) {
-      const members = planForMonth(plan, month).members;
+      const norms = planForMonth(plan, month).members;
+      // Whoever takes this month's free days gets exactly those days, so everyone else keeps theirs.
+      const members = coverOf(month) ? { ...norms, [coverOf(month)!]: 0 } : norms;
       const free = daysIn(month + '-01') - Object.values(members).reduce((a, k) => a + k, 0);
       monthTargets.set(month, (members[FILLER] ?? 0) === 0 && free > 0 ? { ...members, [VACANT]: free } : members);
       // Days already gone that did not use an active actor's quota (posts of paused actors, extra posts) used up free ones.
       if (month === today.slice(0, 7)) {
         const quotaUsed = Object.entries(members).reduce((a, [m, k]) => a + Math.min(k, monthCount.get(month + '|' + m) ?? 0), 0);
         monthCount.set(month + '|' + VACANT, Math.max(0, Number(today.slice(8)) - 1 - quotaUsed));
+        const coverLast = coverOf(month) && last.get(coverOf(month)!);
+        if (coverLast) last.set(VACANT, coverLast);
       }
     }
     return monthTargets.get(month)!;
@@ -141,6 +146,7 @@ export function publishPlan(items: ScheduleItem[], today: string, plan: PlanSett
     if (facts?.length) {
       // Already out today (or a future date entered by mistake): the fact takes the day.
       for (const f of facts) bump(f.primaryMember, n);
+      if (facts.some(f => f.primaryMember === coverOf(month))) bump(VACANT, n);
       slots.push({ date, member: facts[0].primaryMember, itemId: facts[0].id });
       prev = facts[0].primaryMember;
       continue;
@@ -149,6 +155,7 @@ export function publishPlan(items: ScheduleItem[], today: string, plan: PlanSett
       const p = pinnedToday[0];
       slots.push({ date, member: p.primaryMember, itemId: p.id });
       bump(p.primaryMember, n); prev = p.primaryMember;
+      if (p.primaryMember === coverOf(month)) bump(VACANT, n); // that was one of the free days
       continue;
     }
     const targets = targetsOf(month);
@@ -175,8 +182,11 @@ export function publishPlan(items: ScheduleItem[], today: string, plan: PlanSett
     if (!member && VACANT in targets) member = VACANT;
     if (!member) member = (targets[FILLER] ?? 0) > 0 && prev !== FILLER ? FILLER
       : [...queue.entries()].filter(([m]) => m !== prev).sort((a, b) => b[1].length - a[1].length)[0]?.[0] ?? FILLER;
+    const covered = member === VACANT && !!coverOf(month);
+    if (covered) member = coverOf(month)!;
     slots.push(take(member, date));
-    bump(member, n); prev = member;
+    bump(member, n); if (covered) bump(VACANT, n);
+    prev = member;
   }
 
   // Leftovers (actors with a paused plan, e.g. Александр): put them on the earliest empty slot (never Юля's) so they still get a day.

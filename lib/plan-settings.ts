@@ -8,6 +8,8 @@ export type PlanSettings = {
   members: Record<string, number>;
   /** Months (YYYY-MM) with their own targets instead of `members`, e.g. December while the new norms start in January. */
   months?: Record<string, Record<string, number>>;
+  /** Who takes the free days of a month (YYYY-MM → name), see VACANT in lib/publish-plan.ts. Their target in `months` counts these days too. */
+  freeDaysTo?: Record<string, string>;
   /** Approximate interval between Юля's publications, in calendar days. */
   yuliaIntervalDays: number;
 };
@@ -21,6 +23,7 @@ export const DEFAULT_PLAN: PlanSettings = {
   yuliaIntervalDays: 3,
 };
 
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const NAMES = SHOOT_TEAM.map(m => m[0]);
 const int = (v: unknown, min: number, max: number) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 
@@ -48,11 +51,19 @@ export function parsePlanSettings(input: unknown): PlanSettings | null {
     if (!x.months || typeof x.months !== 'object') return null;
     for (const [month, value] of Object.entries(x.months as Record<string, unknown>)) {
       const own = parseMembers(value);
-      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || !own) return null;
+      if (!MONTH.test(month) || !own) return null;
       months[month] = own;
     }
   }
-  return { reelsPerMonth: x.reelsPerMonth as number, youtubePerMonth: x.youtubePerMonth as number, yuliaIntervalDays: x.yuliaIntervalDays as number, members, ...(Object.keys(months).length ? { months } : {}) };
+  const freeDaysTo: Record<string, string> = {};
+  if (x.freeDaysTo !== undefined) {
+    if (!x.freeDaysTo || typeof x.freeDaysTo !== 'object') return null;
+    for (const [month, name] of Object.entries(x.freeDaysTo as Record<string, unknown>)) {
+      if (!MONTH.test(month) || !NAMES.includes(name as string)) return null;
+      freeDaysTo[month] = name as string;
+    }
+  }
+  return { reelsPerMonth: x.reelsPerMonth as number, youtubePerMonth: x.youtubePerMonth as number, yuliaIntervalDays: x.yuliaIntervalDays as number, members, ...(Object.keys(months).length ? { months } : {}), ...(Object.keys(freeDaysTo).length ? { freeDaysTo } : {}) };
 }
 
 export function mergePlan(stored: unknown): PlanSettings {
