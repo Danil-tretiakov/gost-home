@@ -1,6 +1,7 @@
 import type { ContentStatus, ContentType } from './content-status';
 import { isShotStatus, PIPELINE } from './content-status';
 import { planForMonth, type PlanSettings } from './plan-settings';
+import { calendarCounts } from './publish-plan';
 
 export type MetricItem = {
   id: string;
@@ -43,7 +44,10 @@ export type Coverage = { coveredSlots: number; nextUncovered: MetricItem[]; upco
 
 /** Monthly figures for one month (YYYY-MM). Planned and published are never mixed; YouTube is counted separately. */
 export function monthSummary(items: MetricItem[], month: string, today: string, basePlan: PlanSettings) {
-  const plan = planForMonth(basePlan, month); // a Reels every day: 31-day months get one more (Марк)
+  const norms = planForMonth(basePlan, month); // a Reels every day: 31-day months get one more (Марк)
+  // Each actor's plan is their number of days in the calendar, not the norm: paused actors who already went out and free days count too.
+  const counts = calendarCounts(items, month, today, basePlan);
+  const plan = { ...norms, members: { ...Object.fromEntries(Object.keys(norms.members).map(m => [m, 0])), ...counts } };
   const reels = items.filter(i => i.type === 'reel');
   const youtube = items.filter(i => i.type === 'youtube');
   const publishedReels = reels.filter(i => i.productionStatus === 'published' && inMonth(i.publishedAt, month));

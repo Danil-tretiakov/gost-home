@@ -5,7 +5,7 @@ async function load(entry) {
   const out = await build({ entryPoints: [entry], bundle: true, write: false, platform: 'neutral', format: 'esm', target: 'es2022' });
   return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
 }
-const { VACANT, publishPlan, resyncChanges, overdueToPublish, hasPastDates } = await load('lib/publish-plan.ts');
+const { VACANT, calendarCounts, publishPlan, resyncChanges, overdueToPublish, hasPastDates } = await load('lib/publish-plan.ts');
 const { DEFAULT_PLAN, parsePlanSettings, planForMonth } = await load('lib/plan-settings.ts');
 
 const reel = (id, member, status, planned, published = null) => ({ id, revision: 1, type: 'reel', primaryMember: member, productionStatus: status, plannedPublishDate: planned, publishedAt: published });
@@ -139,6 +139,10 @@ assert.ok(changes.every(c => c.date && c.date >= today));
   for (let k = 1; k < after.length; k++) assert.notEqual(after[k].member, after[k - 1].member, after[k].date);
   const day = new Map(after.filter(s => s.itemId).map(s => [s.itemId, s.date]));
   assert.deepEqual(resyncChanges([...out, ...waiting.map(i => ({ ...i, plannedPublishDate: day.get(i.id) }))], '2026-12-23', withYulia), []);
+  // «Участники» count the calendar's own days: paused Марк and Лада keep what went out, every month adds up to its days.
+  assert.deepEqual(calendarCounts([...out, ...waiting], '2026-12', '2026-12-23', withYulia), { 'Марк': 3, 'Юля': 8, 'Лиза': 10, 'Александр': 4, 'Лада': 2, 'Андрей': 4 });
+  assert.deepEqual(calendarCounts([...out, ...waiting], '2027-01', '2026-12-23', withYulia), { 'Андрей': 6, 'Лиза': 10, 'Марк': 5, 'Александр': 4, 'Юля': 6 });
+  assert.equal(calendarCounts([...out, ...waiting], '2026-12', '2026-12-23', norms)[VACANT], 4);
   // The next day, with the 23rd published, the rest of the plan is the same.
   const next = [...out, ...waiting.map(i => i.id === 'y12' ? { ...i, productionStatus: 'published', publishedAt: '2026-12-23' } : { ...i, plannedPublishDate: day.get(i.id) })];
   assert.deepEqual(december(publishPlan(next, '2026-12-24', withYulia, 69)), december(after).slice(1));
