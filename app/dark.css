@@ -91,16 +91,6 @@ legend{color:#b4b3b1}
 .invite-inactive{background:#1b1310;color:#c6aa9f}
 .invite-notes{border-top:1px solid #2b2a29}
 .invite-notes .invite-notes-empty{color:#b4b3b1}
-.upcoming-heading>span{color:#b4b3b1}
-.upcoming-card{border:1px solid #2e2d2b;background:#0f0f0f}
-.upcoming-card:hover{background:#161614}
-.upcoming-card.upcoming-first{background:#191817;border-color:#30302e}
-.upcoming-card.upcoming-first:hover{background:#1c1b1a}
-.upcoming-card-top{color:#b4b3b1}
-.upcoming-format{border:1px solid #31312f}
-.upcoming-people,.upcoming-location{color:#b4b3b1}
-.upcoming-open{color:#b4b3b1}
-.upcoming-empty{border:1px dashed #302f2e;color:#b4b3b1;background:#151414}
 .reschedule-panel{background:#171615;border:1px solid #2f2f2e}
 .reschedule-panel p{color:#b4b3b1}
 .reschedule-label{color:#b4b3b1}
@@ -187,16 +177,14 @@ button.kpi:hover{background:#121210;border-color:#2b2b28}
 .event-sharing.top{border-bottom:1px solid #2d2d2b}
 
 /* hand-written: lift "card" blocks off the page background so they read as distinct surfaces */
-.event,.cchip,.acard,.linked-item,.status-box,.versions,.linked-tasks,.linked-content,.week-day,.stat,.status-menu,.status-choice,.upcoming-card,.panel{
+.event,.cchip,.acard,.linked-item,.status-box,.versions,.linked-tasks,.linked-content,.week-day,.stat,.status-menu,.status-choice,.panel{
   background:var(--card)!important;border-style:solid!important;border-color:var(--card-line)!important;border-width:1px!important;border-radius:8px!important;box-shadow:0 1px 2px rgba(0,0,0,.25)
 }
 .event,.cchip,.acard{border-left-width:2px!important}
 .cchip[class*=" s-"]{background:color-mix(in srgb,var(--s) 15%,var(--card))!important}
 .event[style*="--c"]{background:color-mix(in srgb,var(--c) 9%,var(--card))!important}
 .event[style*="--c"]:hover{background:color-mix(in srgb,var(--c) 14%,var(--card-2))!important}
-.event:hover,.cchip:hover,.linked-item:hover,.acard-main:hover,.upcoming-card:hover{background:var(--card-2)!important}
-.upcoming-card.upcoming-first{background:color-mix(in srgb,var(--accent) 12%,var(--card))!important;border-color:color-mix(in srgb,var(--accent) 45%,var(--card-line))!important}
-.upcoming-card.upcoming-first:hover{background:color-mix(in srgb,var(--accent) 17%,var(--card))!important}
+.event:hover,.cchip:hover,.linked-item:hover,.acard-main:hover{background:var(--card-2)!important}
 .modal{background:var(--card-2)!important;box-shadow:0 12px 40px rgba(0,0,0,.55)}
 .folder-item{border-color:var(--card-line-soft)}
 .status-choice.on{border-color:var(--accent)!important}

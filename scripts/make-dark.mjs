@@ -68,16 +68,14 @@ function mapColor(rgb, a, kind) {
 
 const FOOTER = `
 /* hand-written: lift "card" blocks off the page background so they read as distinct surfaces */
-.event,.cchip,.acard,.linked-item,.status-box,.versions,.linked-tasks,.linked-content,.week-day,.stat,.status-menu,.status-choice,.upcoming-card,.panel{
+.event,.cchip,.acard,.linked-item,.status-box,.versions,.linked-tasks,.linked-content,.week-day,.stat,.status-menu,.status-choice,.panel{
   background:var(--card)!important;border-style:solid!important;border-color:var(--card-line)!important;border-width:1px!important;border-radius:8px!important;box-shadow:0 1px 2px rgba(0,0,0,.25)
 }
 .event,.cchip,.acard{border-left-width:2px!important}
 .cchip[class*=" s-"]{background:color-mix(in srgb,var(--s) 15%,var(--card))!important}
 .event[style*="--c"]{background:color-mix(in srgb,var(--c) 9%,var(--card))!important}
 .event[style*="--c"]:hover{background:color-mix(in srgb,var(--c) 14%,var(--card-2))!important}
-.event:hover,.cchip:hover,.linked-item:hover,.acard-main:hover,.upcoming-card:hover{background:var(--card-2)!important}
-.upcoming-card.upcoming-first{background:color-mix(in srgb,var(--accent) 12%,var(--card))!important;border-color:color-mix(in srgb,var(--accent) 45%,var(--card-line))!important}
-.upcoming-card.upcoming-first:hover{background:color-mix(in srgb,var(--accent) 17%,var(--card))!important}
+.event:hover,.cchip:hover,.linked-item:hover,.acard-main:hover{background:var(--card-2)!important}
 .modal{background:var(--card-2)!important;box-shadow:0 12px 40px rgba(0,0,0,.55)}
 .folder-item{border-color:var(--card-line-soft)}
 .status-choice.on{border-color:var(--accent)!important}
