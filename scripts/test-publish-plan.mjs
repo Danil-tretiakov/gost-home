@@ -6,7 +6,7 @@ async function load(entry) {
   return import(`data:text/javascript;base64,${Buffer.from(out.outputFiles[0].text).toString('base64')}`);
 }
 const { VACANT, publishPlan, resyncChanges, overdueToPublish, hasPastDates } = await load('lib/publish-plan.ts');
-const { DEFAULT_PLAN, planForMonth } = await load('lib/plan-settings.ts');
+const { DEFAULT_PLAN, parsePlanSettings, planForMonth } = await load('lib/plan-settings.ts');
 
 const reel = (id, member, status, planned, published = null) => ({ id, revision: 1, type: 'reel', primaryMember: member, productionStatus: status, plannedPublishDate: planned, publishedAt: published });
 // Situation of 3 Dec 2026: Юля went out on 2 Dec instead of Лиза, five videos were stuck on 2 Dec.
@@ -109,6 +109,23 @@ assert.ok(changes.every(c => c.date && c.date >= today));
   assert.equal(plan22[0].itemId, 'q0');
   assert.deepEqual(publishPlan(kept, '2026-12-22', norms, 101), plan22);
   assert.deepEqual(resyncChanges(kept, '2026-12-22', norms), []);
+}
+
+// 23 Dec 2026: Юля and Марк are back from January, December keeps its own targets (0 for both).
+{
+  const dec = { 'Юля': 0, 'Лиза': 10, 'Марк': 0, 'Андрей': 4, 'Лада': 0, 'Александр': 4 };
+  const norms = parsePlanSettings({ reelsPerMonth: 30, youtubePerMonth: 2, yuliaIntervalDays: 5, members: { 'Юля': 6, 'Лиза': 10, 'Марк': 4, 'Андрей': 6, 'Лада': 0, 'Александр': 4 }, months: { '2026-12': dec } });
+  assert.deepEqual(norms.months, { '2026-12': dec }, 'month targets survive a save');
+  assert.equal(parsePlanSettings({ ...norms, months: { '2026-13': dec } }), null);
+  assert.equal(parsePlanSettings({ ...norms, months: { '2026-12': { 'Кто-то': 1 } } }), null);
+  const names = ['Марк', 'Юля', 'Лиза', 'Александр', 'Лада', 'Лиза', 'Юля', 'Марк', 'Лиза', 'Андрей', 'Марк', 'Юля', 'Лиза', 'Александр', 'Лада', 'Лиза', 'Юля', 'Андрей', 'Лиза', 'Александр', 'Андрей', 'Лиза'];
+  const out = names.map((m, k) => reel('u' + k, m, 'published', null, '2026-12-' + String(k + 1).padStart(2, '0')));
+  const plan23 = publishPlan([...out, reel('y12', 'Юля', 'editing', null), reel('k2', 'Марк', 'approved', null)], '2026-12-23', norms, 70);
+  const got = (month, m) => plan23.filter(s => s.date.startsWith(month) && s.member === m).length;
+  assert.equal(got('2026-12', 'Юля') + got('2026-12', 'Марк'), 0); assert.equal(got('2026-12', VACANT), 4);
+  for (const [m, n] of Object.entries({ 'Юля': 6, 'Лиза': 10, 'Марк': 5, 'Андрей': 6, 'Александр': 4, [VACANT]: 0 })) assert.equal(got('2027-01', m), n, m);
+  for (const id of ['y12', 'k2']) assert.ok(plan23.find(s => s.itemId === id).date.startsWith('2027-01'), id + ' goes out in January');
+  for (let k = 1; k < plan23.length; k++) assert.notEqual(plan23[k].member, plan23[k - 1].member, plan23[k].date);
 }
 
 // Which overdue Reels are marked «Выложено» by themselves.

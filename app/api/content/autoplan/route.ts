@@ -4,7 +4,7 @@ import { appSettings, contentItems } from '../../../../db/schema';
 import { currentEditor, forbidden, sameOrigin } from '../../../../lib/actor';
 import { autoplan } from '../../../../lib/autoplan';
 import { applyAutoplan } from '../../../../lib/content-writes';
-import { mergePlan, PLAN_SETTINGS_KEY } from '../../../../lib/plan-settings';
+import { mergePlan, withMonthTargets, PLAN_SETTINGS_KEY } from '../../../../lib/plan-settings';
 
 export const dynamic = 'force-dynamic';
 const bangkokToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Bangkok' }).format(new Date());
@@ -13,7 +13,7 @@ async function compute(month: string, fillEmpty: boolean) {
   const db = getDb();
   const [rows, [setting]] = await Promise.all([db.select().from(contentItems), db.select().from(appSettings).where(eq(appSettings.key, PLAN_SETTINGS_KEY)).limit(1)]);
   let stored: unknown = null; try { stored = setting ? JSON.parse(setting.value) : null; } catch { stored = null; }
-  return autoplan(rows.map(r => ({ ...r, type: r.type as 'reel' | 'youtube' })), month, bangkokToday(), mergePlan(stored), { fillEmpty });
+  return autoplan(rows.map(r => ({ ...r, type: r.type as 'reel' | 'youtube' })), month, bangkokToday(), withMonthTargets(mergePlan(stored), month), { fillEmpty });
 }
 
 /** Preview only. Nothing is written. */
