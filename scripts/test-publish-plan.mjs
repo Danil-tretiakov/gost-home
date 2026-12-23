@@ -126,6 +126,22 @@ assert.ok(changes.every(c => c.date && c.date >= today));
   for (const [m, n] of Object.entries({ 'Юля': 6, 'Лиза': 10, 'Марк': 5, 'Андрей': 6, 'Александр': 4, [VACANT]: 0 })) assert.equal(got('2027-01', m), n, m);
   for (const id of ['y12', 'k2']) assert.ok(plan23.find(s => s.itemId === id).date.startsWith('2027-01'), id + ' goes out in January');
   for (let k = 1; k < plan23.length; k++) assert.notEqual(plan23[k].member, plan23[k - 1].member, plan23[k].date);
+
+  // Юля takes December's free days: exactly those days change, January keeps every quota, a second resync moves nothing.
+  const withYulia = parsePlanSettings({ ...norms, months: { '2026-12': { ...dec, 'Юля': 8 } }, freeDaysTo: { '2026-12': 'Юля' } });
+  assert.equal(parsePlanSettings({ ...norms, freeDaysTo: { '2026-12': 'Кто-то' } }), null);
+  const waiting = [reel('y12', 'Юля', 'editing', '2027-01-01'), reel('y13', 'Юля', 'editing', '2027-01-06'), reel('k2', 'Марк', 'approved', '2027-01-04'), reel('l1', 'Лиза', 'planned', '2026-12-25')];
+  const before = publishPlan([...out, ...waiting], '2026-12-23', norms, 70), after = publishPlan([...out, ...waiting], '2026-12-23', withYulia, 70);
+  const december = p => p.filter(s => s.date < '2027').map(s => s.member);
+  assert.deepEqual(december(after), december(before).map(m => m === VACANT ? 'Юля' : m));
+  assert.deepEqual(['y12', 'y13'].map(id => after.find(s => s.itemId === id).date), after.filter(s => s.member === 'Юля').slice(0, 2).map(s => s.date));
+  for (const [m, n] of Object.entries({ 'Юля': 6, 'Лиза': 10, 'Марк': 5, 'Андрей': 6, 'Александр': 4 })) assert.equal(after.filter(s => s.date.startsWith('2027-01') && s.member === m).length, n, m);
+  for (let k = 1; k < after.length; k++) assert.notEqual(after[k].member, after[k - 1].member, after[k].date);
+  const day = new Map(after.filter(s => s.itemId).map(s => [s.itemId, s.date]));
+  assert.deepEqual(resyncChanges([...out, ...waiting.map(i => ({ ...i, plannedPublishDate: day.get(i.id) }))], '2026-12-23', withYulia), []);
+  // The next day, with the 23rd published, the rest of the plan is the same.
+  const next = [...out, ...waiting.map(i => i.id === 'y12' ? { ...i, productionStatus: 'published', publishedAt: '2026-12-23' } : { ...i, plannedPublishDate: day.get(i.id) })];
+  assert.deepEqual(december(publishPlan(next, '2026-12-24', withYulia, 69)), december(after).slice(1));
 }
 
 // Which overdue Reels are marked «Выложено» by themselves.
