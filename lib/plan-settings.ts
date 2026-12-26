@@ -1,3 +1,4 @@
+import { isIsoDate } from './content-values';
 import { SHOOT_TEAM } from './shoot-team';
 
 /** Monthly targets. Stored in app_settings under PLAN_SETTINGS_KEY; these are only the starting values from the brief. */
@@ -10,6 +11,8 @@ export type PlanSettings = {
   months?: Record<string, Record<string, number>>;
   /** Who takes the free days of a month (YYYY-MM → name), see VACANT in lib/publish-plan.ts. Their target in `months` counts these days too. */
   freeDaysTo?: Record<string, string>;
+  /** Days Данил gave to an actor himself (YYYY-MM-DD → name). The rotation goes around them, see lib/publish-plan.ts. */
+  fixedDays?: Record<string, string>;
   /**
    * Past days that went by without a video card (date → whose day it was). Kept by lib/resync.ts under DAY_SLOTS_KEY and only added
    * here on reading; it is not a setting and parsePlanSettings drops it.
@@ -69,7 +72,15 @@ export function parsePlanSettings(input: unknown): PlanSettings | null {
       freeDaysTo[month] = name as string;
     }
   }
-  return { reelsPerMonth: x.reelsPerMonth as number, youtubePerMonth: x.youtubePerMonth as number, yuliaIntervalDays: x.yuliaIntervalDays as number, members, ...(Object.keys(months).length ? { months } : {}), ...(Object.keys(freeDaysTo).length ? { freeDaysTo } : {}) };
+  const fixedDays: Record<string, string> = {};
+  if (x.fixedDays !== undefined) {
+    if (!x.fixedDays || typeof x.fixedDays !== 'object') return null;
+    for (const [day, name] of Object.entries(x.fixedDays as Record<string, unknown>)) {
+      if (!isIsoDate(day) || !NAMES.includes(name as string)) return null;
+      fixedDays[day] = name as string;
+    }
+  }
+  return { reelsPerMonth: x.reelsPerMonth as number, youtubePerMonth: x.youtubePerMonth as number, yuliaIntervalDays: x.yuliaIntervalDays as number, members, ...(Object.keys(months).length ? { months } : {}), ...(Object.keys(freeDaysTo).length ? { freeDaysTo } : {}), ...(Object.keys(fixedDays).length ? { fixedDays } : {}) };
 }
 
 export function mergePlan(stored: unknown): PlanSettings {

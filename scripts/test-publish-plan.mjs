@@ -148,6 +148,49 @@ assert.ok(changes.every(c => c.date && c.date >= today));
   assert.deepEqual(december(publishPlan(next, '2026-12-24', withYulia, 69)), december(after).slice(1));
 }
 
+// 26 Dec 2026 (Данил: «сегодня Андрей, завтра Юля, 29 Андрея поставить, Юлю 31 оставить»): days given to an actor by hand.
+{
+  const base = parsePlanSettings({ reelsPerMonth: 30, youtubePerMonth: 2, yuliaIntervalDays: 5, members: { 'Юля': 6, 'Лиза': 10, 'Марк': 4, 'Андрей': 6, 'Лада': 0, 'Александр': 4 },
+    months: { '2026-12': { 'Юля': 8, 'Лиза': 10, 'Марк': 0, 'Андрей': 4, 'Лада': 0, 'Александр': 4 } }, freeDaysTo: { '2026-12': 'Юля' } });
+  const fixedDays = { '2026-12-27': 'Юля', '2026-12-29': 'Андрей', '2026-12-31': 'Юля' };
+  const plan = parsePlanSettings({ ...base, months: { '2026-12': { ...base.months['2026-12'], 'Юля': 7, 'Андрей': 5 } }, fixedDays });
+  assert.deepEqual(plan.fixedDays, fixedDays, 'fixed days survive a save');
+  assert.equal(parsePlanSettings({ ...base, fixedDays: { '2026-12-32': 'Юля' } }), null);
+  assert.equal(parsePlanSettings({ ...base, fixedDays: { '2026-12-29': 'Кто-то' } }), null);
+  const names = ['Марк', 'Юля', 'Лиза', 'Александр', 'Лада', 'Лиза', 'Юля', 'Марк', 'Лиза', 'Андрей', 'Марк', 'Юля', 'Лиза', 'Александр', 'Лада', 'Лиза', 'Юля', 'Андрей', 'Лиза', 'Александр', 'Андрей', 'Лиза', 'Юля', 'Александр', 'Лиза'];
+  const out = names.map((m, k) => reel('d' + k, m, 'published', null, '2026-12-' + String(k + 1).padStart(2, '0')));
+  const waiting = [['y13', 'Юля', '2026-12-26'], ['a1', 'Андрей', '2026-12-27'], ['l1', 'Лиза', '2026-12-28'], ['l2', 'Лиза', '2026-12-30'], ['a2', 'Андрей', '2027-01-01'], ['k1', 'Марк', '2027-01-03'], ['a3', 'Андрей', '2027-01-07']]
+    .map(([id, m, date]) => reel(id, m, 'editing', date));
+  const who = p => p.map(s => s.member), december = p => who(p.filter(s => s.date < '2027')), january = p => who(p.filter(s => s.date.startsWith('2027-01')));
+  const before = publishPlan([...out, ...waiting], '2026-12-26', base, 70);
+  assert.deepEqual(december(before), ['Юля', 'Андрей', 'Лиза', 'Юля', 'Лиза', 'Юля']);
+  // Андрей's video went out on the 26th instead of Юля's.
+  const facts = [...out, ...waiting.map(i => i.id === 'a1' ? { ...i, productionStatus: 'published', publishedAt: '2026-12-26' } : i)];
+  const after = publishPlan(facts, '2026-12-26', plan, 70), dayOf = id => after.find(s => s.itemId === id)?.date;
+  assert.deepEqual(december(after), ['Андрей', 'Юля', 'Лиза', 'Андрей', 'Лиза', 'Юля']);
+  assert.deepEqual(january(after), january(before), 'January keeps its actors');
+  assert.deepEqual(['y13', 'a2', 'l2', 'a3'].map(dayOf), ['2026-12-27', '2026-12-29', '2026-12-30', '2027-01-01'], 'videos follow their actors');
+  assert.deepEqual(calendarCounts(facts, '2026-12', '2026-12-26', plan), { 'Марк': 3, 'Юля': 7, 'Лиза': 10, 'Александр': 4, 'Лада': 2, 'Андрей': 5 });
+  // Stored dates are the plan itself, and every next day leaves the rest as it was.
+  let items = facts.map(i => dayOf(i.id) && i.id !== 'a1' ? { ...i, plannedPublishDate: dayOf(i.id) } : i);
+  assert.deepEqual(resyncChanges(items, '2026-12-26', plan), []);
+  const heldDays = {};
+  after.slice(1, 12).forEach(({ date }, k) => {
+    const gone = after[k];
+    if (gone.itemId) items = items.map(i => i.id === gone.itemId ? { ...i, productionStatus: 'published', publishedAt: gone.date } : i); else heldDays[gone.date] = gone.member;
+    assert.deepEqual(who(publishPlan(items, date, { ...plan, heldDays }, 40)), who(after.slice(k + 1, k + 41)), date);
+  });
+  // Another video that came out on such a day wins, and a day given away today sends the video prepared for it back to its queue.
+  assert.equal(publishPlan([...items, reel('x', 'Лиза', 'published', null, '2027-01-08')], '2027-01-08', { ...plan, fixedDays: { '2027-01-08': 'Юля' } }, 3)[0].member, 'Лиза');
+  const given = publishPlan([...out, ...waiting], '2026-12-26', { ...base, fixedDays: { '2026-12-26': 'Андрей' } }, 70);
+  assert.deepEqual(given.slice(0, 2).map(s => s.itemId), ['a1', 'y13']);
+  // An actor without a monthly target can be given a day; their other videos wait until after it, also on the next resync.
+  const lada = [...facts, reel('b1', 'Лада', 'approved', null), reel('b2', 'Лада', 'editing', null)], ladaPlan = { ...plan, fixedDays: { ...fixedDays, '2027-01-08': 'Лада' } };
+  const dates = new Map(publishPlan(lada, '2026-12-26', ladaPlan, 120).filter(s => s.itemId).map(s => [s.itemId, s.date]));
+  assert.equal(dates.get('b1'), '2027-01-08'); assert.ok(dates.get('b2') >= '2027-01-11', dates.get('b2'));
+  assert.deepEqual(resyncChanges(lada.map(i => i.productionStatus === 'published' ? i : { ...i, plannedPublishDate: dates.get(i.id) }), '2026-12-26', ladaPlan), []);
+}
+
 // Which overdue Reels are marked «Выложено» by themselves.
 {
   const at = (iso) => iso + 'T05:00:00.000Z'; // noon in Phuket
