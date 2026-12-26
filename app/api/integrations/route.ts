@@ -7,7 +7,7 @@ import { higgsfieldConfigured } from '../../../lib/integrations/higgsfield';
 import { secret } from '../../../lib/integrations/env';
 import { bucket } from '../../../lib/files';
 import { headline } from '../../../lib/instagram-match';
-import { checkPosts, collectFigures, connectInstagram, disconnectInstagram, START } from '../../../lib/instagram-sync';
+import { checkPosts, collectFigures, connectInstagram, disconnectInstagram, lastRun, START } from '../../../lib/instagram-sync';
 
 export const dynamic = 'force-dynamic';
 const bad = (error: string, status = 400) => Response.json({ error }, { status });
@@ -25,7 +25,7 @@ export async function GET() {
       .filter(isReel).map(m => ({ day: bangkokDay(m.timestamp), title: headline(m.caption) ?? 'Ролик без подписи', permalink: m.permalink })) : [];
     return Response.json({
       higgsfield: { configured: higgsfieldConfigured() }, storage: { connected: !!bucket(), linkSigning: !!secret('FILE_LINK_SECRET') },
-      instagram: { account: ACCOUNT, connected, keyUntil: connected ? conn.tokenExpiresAt : null, checkedAt: conn?.lastSyncAt ?? null, error: connected ? conn.lastError : null, loose },
+      instagram: { account: ACCOUNT, connected, keyUntil: connected ? conn.tokenExpiresAt : null, checkedAt: conn?.lastSyncAt ?? null, error: connected ? conn.lastError : null, runAt: await lastRun(), loose },
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch { return bad('Не удалось загрузить интеграции', 503); }
 }

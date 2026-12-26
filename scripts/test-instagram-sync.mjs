@@ -111,6 +111,9 @@ await fill();
 // ---- Before it is connected: nothing is asked and nothing changes ------------------------------------------------
 let was = await picture();
 assert.deepEqual([await S.checkPosts(), await S.collectFigures(), meta.calls], [{ connected: false, more: false }, { connected: false, more: false }, 0]);
+// The runs by schedule leave their time also without a key, whichever half it is.
+assert.equal(await S.lastRun(), null);
+for (const t of ['2026-12-26T09:05', '2026-12-26T09:35']) { at(t); assert.deepEqual(await S.hourly(utc(t)), { connected: false, more: false }); assert.equal((await S.lastRun()).slice(0, 16), new RealDate(utc(t)).toISOString().slice(0, 16)); }
 await still(was, 'not connected');
 // The new tables are there now, exactly as the migration makes them, and wrangler will not add them again.
 const shape = async db => Object.fromEntries(await Promise.all(['instagram_media', 'instagram_media_daily', 'instagram_account_daily'].map(async t => [t, (await db.prepare(`PRAGMA table_info(${t})`).all()).results])));

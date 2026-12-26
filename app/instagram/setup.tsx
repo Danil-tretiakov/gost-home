@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { api, dayLabel } from '../workspace-types';
 
-type Status = { account: string; connected: boolean; keyUntil: string | null; checkedAt: string | null; error: string | null; loose: { day: string | null; title: string; permalink: string | null }[] };
+type Status = { account: string; connected: boolean; keyUntil: string | null; checkedAt: string | null; error: string | null; runAt: string | null; loose: { day: string | null; title: string; permalink: string | null }[] };
 const post = (json: Record<string, unknown>) => api<{ more?: boolean }>('/api/integrations', { method: 'POST', json });
 const moment = (iso: string) => new Date(iso).toLocaleString('ru', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
 
@@ -41,7 +41,7 @@ export default function InstagramSetup() {
     {!s ? <p className="hint">{error || 'Загружаем…'}</p> : <>
       {s.connected
         ? <p className="ok">@{s.account} подключён.{s.checkedAt && ` Проверено ${moment(s.checkedAt)}.`}</p>
-        : <p className="hint">Не подключён. После подключения сайт сам каждый час сверяет календарь с @{s.account} и собирает статистику.</p>}
+        : <p className="hint">Не подключён. После подключения сайт сам каждый час сверяет календарь с @{s.account} и собирает статистику.{s.runAt && ` Последний запуск по расписанию: ${moment(s.runAt)}.`}</p>}
       {s.connected && s.keyUntil && <p className="hint">Ключ действует до {moment(s.keyUntil)}.</p>}
       {s.connected && !busy && s.error && <p role="alert" className="error">{s.error}</p>}
       {(!s.connected || s.error) && <form onSubmit={connect}>

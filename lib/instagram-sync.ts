@@ -300,3 +300,20 @@ const figures: Work = async ({ conn, token }, state) => {
   return { more: due.length > CALLS * PER_CALL || (!!state.days && state.days.from > state.days.first) };
 };
 export const collectFigures = () => guarded('figures', figures);
+
+// ---- Hourly run --------------------------------------------------------------------------------------------------
+
+/** When Cloudflare last started the site by itself. The connection page shows it: before there is a key, nothing else tells that the hourly runs work. */
+const RUN_KEY = 'hourly_run';
+export async function hourly(scheduledTime: number): Promise<Outcome> {
+  const now = new Date().toISOString();
+  try {
+    await run([q(d1())`INSERT INTO app_settings (key, value, updated_at, updated_by, revision) VALUES (${RUN_KEY}, ${now}, ${now}, ${AUTO_ACTOR}, 1)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at, updated_by = excluded.updated_by, revision = revision + 1`]);
+  } catch { /* the check itself matters more */ }
+  return new Date(scheduledTime).getUTCMinutes() < 30 ? checkPosts() : collectFigures();
+}
+export async function lastRun(): Promise<string | null> {
+  const [row] = await getDb().select({ at: appSettings.value }).from(appSettings).where(eq(appSettings.key, RUN_KEY)).limit(1);
+  return row?.at ?? null;
+}
