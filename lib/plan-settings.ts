@@ -10,11 +10,17 @@ export type PlanSettings = {
   months?: Record<string, Record<string, number>>;
   /** Who takes the free days of a month (YYYY-MM → name), see VACANT in lib/publish-plan.ts. Their target in `months` counts these days too. */
   freeDaysTo?: Record<string, string>;
+  /**
+   * Past days that went by without a video card (date → whose day it was). Kept by lib/resync.ts under DAY_SLOTS_KEY and only added
+   * here on reading; it is not a setting and parsePlanSettings drops it.
+   */
+  heldDays?: Record<string, string>;
   /** Approximate interval between Юля's publications, in calendar days. */
   yuliaIntervalDays: number;
 };
 
 export const PLAN_SETTINGS_KEY = 'plan';
+export const DAY_SLOTS_KEY = 'day_slots';
 
 export const DEFAULT_PLAN: PlanSettings = {
   reelsPerMonth: 30,

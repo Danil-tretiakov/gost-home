@@ -1,19 +1,23 @@
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { getD1, getDb } from '../../../db';
 import { appSettings } from '../../../db/schema';
 import { applySettingsSave } from '../../../lib/content-writes';
 import { currentEditor, forbidden, sameOrigin } from '../../../lib/actor';
-import { mergePlan, parsePlanSettings, PLAN_SETTINGS_KEY } from '../../../lib/plan-settings';
-import { resyncQuietly } from '../../../lib/resync';
+import { DAY_SLOTS_KEY, mergePlan, parsePlanSettings, PLAN_SETTINGS_KEY } from '../../../lib/plan-settings';
+import { heldDays, parseDaySlots } from '../../../lib/publish-plan';
+import { bangkokToday, resyncQuietly } from '../../../lib/resync';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    const [row] = await getDb().select().from(appSettings).where(eq(appSettings.key, PLAN_SETTINGS_KEY)).limit(1);
+    const rows = await getDb().select().from(appSettings).where(inArray(appSettings.key, [PLAN_SETTINGS_KEY, DAY_SLOTS_KEY]));
+    const row = rows.find(r => r.key === PLAN_SETTINGS_KEY);
+    // Days that ended since the last re-plan are included, so the first load after a break already shows them.
+    const held = heldDays(parseDaySlots(rows.find(r => r.key === DAY_SLOTS_KEY)?.value), [], bangkokToday());
     let stored: unknown = null;
     try { stored = row ? JSON.parse(row.value) : null; } catch { stored = null; }
-    return Response.json({ plan: mergePlan(stored), revision: row?.revision ?? 0, isDefault: !row }, { headers: { 'Cache-Control': 'no-store' } });
+    return Response.json({ plan: { ...mergePlan(stored), heldDays: held }, revision: row?.revision ?? 0, isDefault: !row }, { headers: { 'Cache-Control': 'no-store' } });
   } catch {
     return Response.json({ error: 'Не удалось загрузить настройки' }, { status: 503 });
   }

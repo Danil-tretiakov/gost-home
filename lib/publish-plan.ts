@@ -18,6 +18,8 @@ import { planForMonth, type PlanSettings } from './plan-settings';
  * - a not-yet-published item already dated today stays today (that post is being prepared right now);
  * - a day that is over without «Выложено» counts as published on that day (overdueToPublish below, Данил, 15 Dec 2026),
  *   so a forgotten mark no longer shifts everyone after it.
+ * - a day that is over with only a name on it (no card) stays with that actor: plan.heldDays, see heldDays() below (26 Dec 2026).
+ *   Otherwise the day turned blank, its actor was owed one more day and everybody after it got new dates.
  * Within one actor the most ready video goes first (approved → … → planned), then the older date.
  */
 
@@ -94,6 +96,11 @@ export function publishPlan(items: ScheduleItem[], today: string, plan: PlanSett
     else publishedOn.set(n, [...(publishedOn.get(n) ?? []), i]);
   }
 
+  // Days that went by with a name but no video count for that actor; a video published on such a day wins.
+  const outOn = new Set(published.map(i => i.publishedAt!));
+  const held = Object.entries(plan.heldDays ?? {}).filter(([d]) => d < today && !outOn.has(d));
+  for (const [d, member] of held) bump(member, num(d));
+
   // Queues of videos waiting for a day, per actor.
   const queue = new Map<string, ScheduleItem[]>();
   const pinnedToday: ScheduleItem[] = [];
@@ -132,6 +139,7 @@ export function publishPlan(items: ScheduleItem[], today: string, plan: PlanSett
   let prev: string | null = null;
   // The day before today: who published then, so nobody goes twice in a row across the boundary.
   for (const i of published) if (num(i.publishedAt!) === t0 - 1) prev = i.primaryMember;
+  for (const [d, member] of held) if (num(d) === t0 - 1) prev = member;
 
   const take = (member: string, date: string): DaySlot => {
     const q = queue.get(member);
@@ -209,9 +217,28 @@ export function calendarCounts(items: ScheduleItem[], month: string, today: stri
   const add = (m: string) => { counts[m] = (counts[m] ?? 0) + 1; };
   const out = new Set<string>();
   for (const i of items) if (i.type === 'reel' && i.productionStatus === 'published' && i.publishedAt?.startsWith(month)) { add(i.primaryMember); out.add(i.publishedAt); }
+  for (const [d, m] of Object.entries(plan.heldDays ?? {})) if (d.startsWith(month) && d < today && !out.has(d)) { add(m); out.add(d); }
   const days = num(month + '-01') + daysIn(month + '-01') - num(today);
   if (days > 0) for (const s of publishPlan(items, today, plan, Math.max(120, days))) if (s.date.startsWith(month) && !out.has(s.date)) add(s.member);
   return counts;
+}
+
+/** Whose day it is, as last computed: `days` from `asOf` on, `held` for past days without a published video. Stored as JSON under DAY_SLOTS_KEY. */
+export type DaySlots = { asOf: string; days: Record<string, string>; held: Record<string, string> };
+
+export function parseDaySlots(value: string | null | undefined): DaySlots | null {
+  try {
+    const x = JSON.parse(value ?? '') as DaySlots | null;
+    return x && typeof x.asOf === 'string' && x.days && typeof x.days === 'object' && x.held && typeof x.held === 'object' ? x : null;
+  } catch { return null; }
+}
+
+/** Past days that keep their actor's name: the stored ones plus the days that ended since. Free days (VACANT) belong to nobody and are not kept. */
+export function heldDays(stored: DaySlots | null, items: ScheduleItem[], today: string): Record<string, string> {
+  if (!stored) return {};
+  const out = new Set(items.filter(i => i.type === 'reel' && i.productionStatus === 'published' && i.publishedAt).map(i => i.publishedAt!));
+  const ended = Object.entries(stored.days).filter(([d, m]) => d < today && m !== VACANT && !out.has(d));
+  return { ...stored.held, ...Object.fromEntries(ended) };
 }
 
 /** The date each schedulable item should have, by item id. */

@@ -114,7 +114,7 @@ export default function Workspace({ access }: { access: ClientAccess }) {
           section === 'content' ? <ContentPlan plan={plan} items={visible} allItems={items} shoots={shoots} summary={summary} month={month} setMonth={setMonth} canEdit={canEdit} access={access} onOpen={open} onReschedule={reschedule} onQuick={quickStatus} onAdd={() => setDrawer(newContentDraft({ plannedPublishDate: null }))} onReload={load} /> :
           section === 'approval' ? <Approval items={visible} shoots={shoots} canEdit={canEdit} summary={summary} month={month} onOpen={open} onReschedule={reschedule} onQuick={quickStatus} /> :
           section === 'ai' ? <AiStudio items={items} canEdit={canEdit} canRead={internal} /> :
-          <Settings key={planRevision} plan={plan} revision={planRevision} canEdit={canEdit} access={access} onReload={load} onSaved={(p, r) => { setPlan(p); setPlanRevision(r); }} />}
+          <Settings key={planRevision} plan={plan} revision={planRevision} canEdit={canEdit} access={access} onReload={load} onSaved={(p, r) => { setPlan(old => ({ ...p, heldDays: old.heldDays })); setPlanRevision(r); }} />}
       </main>}
 
     {drawer && <ContentDrawer key={drawer.id} draft={drawer} startPending={drawerPending} shoots={shoots} canEdit={canEdit} canReview={caps.review} canReadInternal={internal} autoDate={d => d.type === 'youtube' ? nextYoutubeDay(items, today) : null} onAddAnother={s => setDrawer(newContentDraft({ shootId: s.shootId, primaryMember: s.primaryMember, participants: s.participants, type: s.type, places: s.places }))} onClose={() => { setDrawer(null); setDrawerPending(undefined); }} onSaved={item => { upsert(item); setDrawerPending(undefined); void load(); }}
@@ -295,6 +295,8 @@ function MiniCalendar({ month, setMonth, allItems, today, members, plan }: { mon
     forDate.set(i.primaryMember, { title: i.title, ready });
     byDateMember.set(d, forDate);
   }
+  // A past day that had only a name keeps it (lib/resync.ts), so the calendar never loses a day.
+  for (const [d, m] of Object.entries(plan.heldDays ?? {})) if (d < today && d.startsWith(month) && !byDateMember.get(d)?.size) byDateMember.set(d, new Map([[m, { title: 'день прошёл, ролик не добавлен', ready: false, planned: true }]]));
   // Future days come from the same automatic schedule the server stores (lib/publish-plan.ts): a slot without a video shows as a dashed placeholder.
   const monthEnd = monthCalendarCells(month).filter((d): d is string => !!d).at(-1)!;
   const horizon = Math.max(0, Math.round((Date.parse(monthEnd) - Date.parse(today)) / 864e5) + 1);

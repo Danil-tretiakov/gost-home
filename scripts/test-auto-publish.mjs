@@ -87,8 +87,41 @@ assert.equal(back.production_status, 'approved', 'not marked again');
 assert.ok(back.planned_publish_date >= today, 'back in the queue with a new day: ' + back.planned_publish_date);
 assert.equal(await count("SELECT count(*) n FROM status_events WHERE content_id = ? AND to_status = 'published'", X), 1);
 
+// A day with only a name on it: when it ends it stays with that actor, and the end of a day (also over a month end, also when
+// nobody opened the site for days) never re-dates a video that is still ahead.
+const slots = async () => JSON.parse((await one("SELECT value FROM app_settings WHERE key = 'day_slots'")).value);
+const planNow = await slots();
+assert.equal(planNow.asOf, today);
+const openNow = future(await all());
+const busy = new Set(openNow.map(([, d]) => d));
+const names = Object.entries(planNow.days).filter(([d]) => d < day(45) && !busy.has(d));
+assert.ok(names.length > 20, 'most days ahead have only a name');
+for (const k of [1, 2, 3, 9, 10, 31, 45]) { // jumps = nobody opened the site in between
+  await R.catchUpSchedule(rowsForApi(await all()), day(k));
+  const left = openNow.filter(([, d]) => d >= day(k));
+  assert.deepEqual(future(await all()), left, 'dates ahead did not move by day +' + k);
+}
+const rolled = await slots();
+for (const [d, m] of names) assert.equal(rolled.held[d], m, d + ' keeps its name');
+const filled = new Set([...Object.keys(rolled.held), ...(await all()).map(r => r.published_at).filter(Boolean)]);
+for (let k = 0; k < 45; k++) assert.ok(filled.has(day(k)), 'no blank day: ' + day(k));
+const writes = await one("SELECT revision r FROM app_settings WHERE key = 'day_slots'");
+await R.catchUpSchedule(rowsForApi(await all()), day(45));
+assert.deepEqual(await one("SELECT revision r FROM app_settings WHERE key = 'day_slots'"), writes, 'idle load writes nothing');
+
+// Adding and cancelling a video moves only the same actor's videos.
+const before = future(await all());
+const plus = uuid(90);
+await insert(plus, 'Лиза', 'editing', null);
+const who = new Map((await all()).map(r => [r.id, r.primary_member]));
+await R.resyncPublishDates('T', day(45));
+for (const [id, d] of future(await all())) if (who.get(id) !== 'Лиза') assert.equal(d, before.find(([x]) => x === id)?.[1]);
+await d1.prepare('UPDATE content_items SET production_status = ? WHERE id = ?').bind('cancelled', plus).run();
+await R.resyncPublishDates('T', day(45));
+assert.deepEqual(future(await all()).filter(([id]) => id !== plus), before, 'cancelling the added video restores the days');
+
 await mf.dispose();
-console.log('auto-publish: ok (marked once on its day with history; later days unchanged; idle loads write nothing; a taken-back mark stays taken back)');
+console.log('auto-publish: ok (marked once on its day with history; later days unchanged; idle loads write nothing; a taken-back mark stays taken back; days with only a name stay and never shift the rest)');
 
 /** Rows as GET /api/content reads them through drizzle (camelCase). */
 function rowsForApi(rs) {
