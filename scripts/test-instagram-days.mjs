@@ -123,9 +123,18 @@ assert.deepEqual([r.days, r.create], [{ '2026-12-24': 'x', '2026-12-25': 'b' }, 
 r = run('two marked by a person', { cards: [went('a', 'Лиза', 'Кафе', '2026-12-25', { mark: 'person' }), went('b', 'Андрей', 'Налоги', '2026-12-25', { mark: 'person' })], posts: [post('p', '2026-12-25T09:30'), post('q', '2026-12-25T21:00')], slots: { '2026-12-24': plan(null, 'Юля') } });
 assert.deepEqual([r.days, r.out.length, r.empty], [{ '2026-12-25': 'a+b' }, 2, { '2026-12-24': 'Юля' }]);
 
-// An assumption is corrected as soon as a later post clearly is that video: it moves, the earlier post gets its own card.
+// An assumption is corrected as soon as a later post clearly is that video: the two changed places. With only a name on the later day the earlier post gets a card of its own.
 r = run('assumed earlier', { cards: [went('harn', 'Андрей', 'Почему выбирают пляж най харн', '2026-12-20'), queue[1]], posts: [post('old', '2026-12-20T14:00', 'Сколько стоит жить на острове?', { cardId: 'harn' }), post('p', '2026-12-26T14:00', 'Любимый пляж Най Харн')], slots: { '2026-12-20': plan('harn', 'Андрей'), '2026-12-26': plan('gta', 'Андрей') } });
+assert.deepEqual([r.days, r.create, r.out.find(o => o.post === 'old').proven], [{ '2026-12-20': 'gta', '2026-12-26': 'harn' }, [], false]);
+r = run('assumed earlier, long ago', { from: '2026-12-22', cards: [went('harn', 'Андрей', 'Почему выбирают пляж най харн', '2026-12-10'), queue[1]], posts: [post('old', '2026-12-10T14:00', 'Сколько стоит жить на острове?', { cardId: 'harn' }), post('p', '2026-12-26T14:00', 'Любимый пляж Най Харн')], slots: { '2026-12-26': plan('gta', 'Андрей') } });
+assert.deepEqual([r.days, r.create], [{ '2026-12-10': 'gta', '2026-12-26': 'harn' }, []]);
+r = run('assumed earlier, only a name', { cards: [went('harn', 'Андрей', 'Почему выбирают пляж най харн', '2026-12-20')], posts: [post('old', '2026-12-20T14:00', 'Сколько стоит жить на острове?', { cardId: 'harn' }), post('p', '2026-12-26T14:00', 'Любимый пляж Най Харн')], slots: { '2026-12-26': plan(null, 'Андрей') } });
 assert.deepEqual([r.days, r.create], [{ '2026-12-20': 'new-old', '2026-12-26': 'harn' }, [{ post: 'old', day: '2026-12-20', member: 'Андрей' }]]);
+// Seen together for the first time (connected weeks later): one clear caption is enough for both, whichever day it is on.
+for (const [first, second] of [['Сколько стоит жить на острове?', 'Любимый пляж Най Харн'], ['Обзор виллы Хармони', 'Сколько стоит жить на острове?']]) {
+  r = run('changed places', { cards: [went('harn', 'Андрей', 'Почему выбирают пляж най харн', '2026-12-20'), went('gta', 'Андрей', 'Гта обзор виллы Хармони', '2026-12-23')], posts: [post('p', '2026-12-20T14:00', first), post('q', '2026-12-23T14:00', second)], slots: { '2026-12-20': plan('harn', 'Андрей'), '2026-12-23': plan('gta', 'Андрей') } });
+  assert.deepEqual([r.days['2026-12-20'], r.days['2026-12-23'], r.create, r.back], ['gta', 'harn', [], []]);
+}
 r = run('proven stays', { cards: [went('harn', 'Андрей', 'Почему выбирают пляж най харн', '2026-12-20'), queue[1]], posts: [post('old', '2026-12-20T14:00', 'Най Харн', { cardId: 'harn', proven: true }), post('p', '2026-12-26T14:00', 'Снова пляж Най Харн')], slots: { '2026-12-26': plan('gta', 'Андрей') } });
 assert.deepEqual(r.days, { '2026-12-20': 'harn', '2026-12-26': 'gta' });
 

@@ -2,7 +2,7 @@
  * Which planned video is this Instagram post? Plain word comparison by the site's own code: no AI, no network, no guessing.
  * A caption rarely repeats the working title, so only the beginning of it and only telling words count: names of villas, places,
  * the number of an episode. When the words do not settle it, the plan stays as it is (Данил, 26 Dec 2026).
- * Tuned on all 156 captions of the account up to 25 Dec 2026; the typical ones are in scripts/test-instagram.mjs.
+ * Tuned on all 156 captions of the account up to 25 Dec 2026; the typical ones are in scripts/test-instagram-days.mjs.
  */
 
 /** The caption opens with what the video is about; further down come lists of nearby schools, beaches and clubs. */

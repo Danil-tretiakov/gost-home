@@ -8,6 +8,7 @@ import { VACANT } from './publish-plan';
  * - One Reels a day. A second one on the same day fills the empty day next to it (posted late or early).
  * - A mark made by a person always wins. A link found earlier is kept.
  * - The caption clearly speaks of another card of the same actor: that card came out, the planned one goes back to the queue.
+ *   When that card stood on another day which also had a post, the two changed places (all three mix-ups of December 2026 were that).
  * - Words do not settle it: the plan stays, the calendar only shows the real headline.
  * - The day had only a name: the post becomes a card of that actor. Nobody's day: it stays without a card, no guessing.
  * - A day is over and Instagram had no Reels: its card goes back to the queue, the day stays with its actor, nobody else moves.
@@ -92,9 +93,9 @@ export function arrange({ posts: all, cards, slots, from, closed }: Days): Resul
   }
 
   // 2. Which card is it? People first, then what was found before, then words, then the plan.
-  const cardOf = new Map<Post, { card: Card; proven: boolean }>();
+  const cardOf = new Map<Post, { card: Card; proven: boolean; day?: string }>();
   const postOf = new Map<Card, Post>();
-  const give = (p: Post, card: Card, proven: boolean) => { cardOf.set(p, { card, proven }); postOf.set(card, p); };
+  const give = (p: Post, card: Card, proven: boolean, day?: string) => { cardOf.set(p, { card, proven, day }); postOf.set(card, p); };
   for (const c of cards) {
     if (!personal(c) || c.publishedAt! < from) continue;
     const here = onDay(c.publishedAt!).filter(p => !cardOf.has(p));
@@ -111,10 +112,9 @@ export function arrange({ posts: all, cards, slots, from, closed }: Days): Resul
   const assumed = (c: Card, p: Post) => { const q = postOf.get(c); return !!q && !cardOf.get(q)!.proven && !c.fromPost && q.at < p.at && existed(c, p); };
   const create: Result['create'] = [];
   const fresh = recent.filter(p => !cardOf.has(p));
-  const planned = (d: string) => { const id = slots[d]?.id; return id ? byId.get(id) : undefined; };
+  const plan = new Map(Object.entries(slots).map(([d, s]) => [d, s?.id ? byId.get(s.id) : undefined])), planned = (d: string) => plan.get(d);
   for (const p of fresh) {
-    const slot = slots[dayOf.get(p)!], seen = readOpening(p.caption);
-    const own = planned(dayOf.get(p)!);
+    const day = dayOf.get(p)!, slot = slots[day], own = planned(day), seen = readOpening(p.caption);
     const mine = own && waiting(own, p) ? compare(own, seen) : null;
     let best: { card: Card; clue: Clue } | null = null, tie = false;
     for (const card of cards) {
@@ -127,9 +127,12 @@ export function arrange({ posts: all, cards, slots, from, closed }: Days): Resul
     // On a day that belongs to nobody there is no plan to prefer.
     const sameActor = best && (!slot || slot.member === VACANT || slot.member === best.card.member);
     if (best && !tie && isClear(best.clue, !!sameActor) && weight(best.clue) >= need) {
-      const loser = postOf.get(best.card);
-      if (loser) { cardOf.delete(loser); create.push({ post: loser.id, day: best.card.publishedAt!, member: best.card.member }); }
-      give(p, best.card, true);
+      const { card } = best, loser = postOf.get(card), other = own && own.member === card.member && onDay(day).length === 1 && waiting(own, p) ? own : null;
+      give(p, card, true);
+      if (loser) {
+        cardOf.delete(loser);
+        if (other && existed(other, loser)) give(loser, other, false, card.publishedAt!); else create.push({ post: loser.id, day: card.publishedAt!, member: card.member });
+      } else if (other) { const its = [...plan].find(([d, c]) => c === card && d !== p.day); if (its) plan.set(its[0], other); }
     } else if (mine && own && isClear(mine, true)) give(p, own, true);
   }
   for (const p of fresh) {
@@ -152,5 +155,5 @@ export function arrange({ posts: all, cards, slots, from, closed }: Days): Resul
   }
   const empty: Result['empty'] = {};
   for (let d = from; d <= closed; d = addDays(d, 1)) { const m = slots[d]?.member; if (m && m !== VACANT && !onDay(d).length && !byPerson(d)) empty[d] = m; }
-  return { out: [...cardOf].map(([p, { card, proven }]) => ({ post: p.id, card: card.id, day: p.day < from ? card.publishedAt! : dayOf.get(p)!, proven })), create, back, empty };
+  return { out: [...cardOf].map(([p, { card, proven, day }]) => ({ post: p.id, card: card.id, day: day ?? (p.day < from ? card.publishedAt! : dayOf.get(p)!), proven })), create, back, empty };
 }

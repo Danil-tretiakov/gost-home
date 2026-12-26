@@ -1,5 +1,6 @@
 // The hourly look at Instagram on a real local D1 (Miniflare) with a stand-in for Meta and a clock of its own, day by day from 26 Dec 2026:
 // another video went out, nothing went out, posted after midnight, Meta down, a key that does not fit, repeated runs, figures without zeros.
+// Then once more from 26 Dec with the connection made only on 15 Jan.
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +9,7 @@ import { Miniflare } from 'miniflare';
 
 const stub = fileURLToPath(new URL('./stubs/cloudflare-workers.mjs', import.meta.url));
 const out = await build({
-  stdin: { contents: ['instagram-sync', 'resync', 'content-writes', 'plan-settings', 'integrations/instagram-schema', 'backup'].map(f => `export * from './lib/${f}.ts';`).join('\n') + "\nexport { publishPlan } from './lib/publish-plan.ts';", resolveDir: process.cwd() },
+  stdin: { contents: ['instagram-sync', 'resync', 'content-writes', 'plan-settings', 'integrations/instagram-schema', 'backup'].map(f => `export * from './lib/${f}.ts';`).join('\n') + "\nexport { publishPlan } from './lib/publish-plan.ts'; export { getDb } from './db'; export { contentItems } from './db/schema';", resolveDir: process.cwd() },
   bundle: true, write: false, platform: 'node', format: 'esm', target: 'es2022',
   plugins: [{ name: 'cf', setup(b) { b.onResolve({ filter: /^cloudflare:workers$/ }, () => ({ path: stub })); } }],
 });
@@ -18,7 +19,8 @@ const S = await import(file.href + '?' + Date.now());
 
 // The database as it is on the site: every migration but the new one, and wrangler's list of them.
 const mf = new Miniflare({ modules: true, script: 'export default { fetch() { return new Response("") } }', d1Databases: ['DB', 'NEW'] });
-const [d1, fresh] = [await mf.getD1Database('DB'), await mf.getD1Database('NEW')];
+let d1 = await mf.getD1Database('DB');
+const fresh = await mf.getD1Database('NEW');
 const files = readdirSync('drizzle').filter(f => f.endsWith('.sql')).sort();
 const apply = async (db, f) => { for (const s of readFileSync('drizzle/' + f, 'utf8').split('--> statement-breakpoint')) if (s.trim()) await db.prepare(s).run(); };
 for (const f of files) { await apply(fresh, f); if (f !== S.MIGRATION) await apply(d1, f); }
@@ -98,10 +100,13 @@ await card('Юля', 'Кадр двенадцатый', 'editing', '2026-11-20')
 publish('nov1', '2026-11-20T10:00', 'Первый за день'); publish('nov2', '2026-11-20T18:00', 'Второй за день'); // two on that day: no telling which
 for (let k = 0; k < 60; k++) publish('archive' + k, new RealDate(utc('2026-10-31T12:00') - k * 5 * 864e5 + 7 * 36e5).toISOString().slice(0, 16), 'Архив');
 const PLACES = 'Kamala Surin Rawai Chalong Karon Patong Kathu Layan Thalang Promthep Makham Sakhu Bangla Freedom Nakalay Yamu Paradise Koktanod Siray Wichit'.split(' ');
-for (const [k, place] of PLACES.entries()) await card(['Лиза', 'Андрей', 'Юля', 'Александр', 'Марк'][k % 5], 'Обзор ' + place, ['approved', 'planned', 'editing', 'editing', 'shot'][k % 5]); // one stage per actor: a readier video goes first by the rules of the plan
 const members = { 'Юля': 6, 'Лиза': 10, 'Марк': 4, 'Андрей': 6, 'Лада': 0, 'Александр': 4 };
-await S.applySettingsSave(d1, { key: 'plan', value: JSON.stringify({ reelsPerMonth: 30, youtubePerMonth: 2, yuliaIntervalDays: 3, members }), revision: 0, actor: 'T', before: null });
-await S.resyncPublishDates('T');
+const fill = async () => {
+  for (const [k, place] of PLACES.entries()) await card(['Лиза', 'Андрей', 'Юля', 'Александр', 'Марк'][k % 5], 'Обзор ' + place, ['approved', 'planned', 'editing', 'editing', 'shot'][k % 5]); // one stage per actor: a readier video goes first by the rules of the plan
+  await S.applySettingsSave(d1, { key: 'plan', value: JSON.stringify({ reelsPerMonth: 30, youtubePerMonth: 2, yuliaIntervalDays: 3, members }), revision: 0, actor: 'T', before: null });
+  await S.resyncPublishDates('T');
+};
+await fill();
 
 // ---- Before it is connected: nothing is asked and nothing changes ------------------------------------------------
 let was = await picture();
@@ -286,6 +291,34 @@ const stored = Object.fromEntries(await Promise.all(S.BACKUP_TABLES.map(async t 
 assert.ok(stored.instagram_media_daily > 0 && stored.instagram_account_daily > 0);
 await S.disconnectInstagram('Данил');
 assert.deepEqual([(await conn()).token_cipher, (await S.checkPosts()).connected, (await one('SELECT count(*) n FROM instagram_media')).n], [null, false, stored.instagram_media]);
+
+// ---- Connected only on 15 Jan: until then the days went by plan, all of them are put right at once ----------------
+d1 = globalThis.__TEST_ENV__.DB = fresh; meta.posts = []; at('2026-12-26T09:00');
+for (const [k, m] of past.entries()) { const day = `2026-12-${17 + k}`; await card(m, `Старый ролик ${k}`, 'editing', day); publish('was' + k, day + 'T14:00', `Подпись ${k}`); }
+await fill();
+const next = d => new RealDate(RealDate.parse(d + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10);
+const real = {}, passed = {}, names = []; let nothing, quiet = 0;
+for (let d = '2026-12-26', k = 0; d <= '2027-01-14'; d = next(d), k++) {
+  at(d + 'T09:00'); await S.catchUpSchedule(await S.getDb().select().from(S.contentItems)); // the site is open every day
+  const p = await planned(d), out = Object.values(real);
+  if (!p) { names.push(d); publish('d' + d, d + 'T17:00', `Без карточки ${k}`); continue; }
+  if (k === 3) { nothing = p; continue; }
+  // Every other day another video of the same actor goes out and nobody tells the site. When the day of that one comes, the passed over one goes out, with a caption that says nothing.
+  const free = (await all("SELECT * FROM content_items WHERE primary_member = ? AND id <> ? AND production_status NOT IN ('published', 'cancelled') ORDER BY planned_publish_date", p.primary_member, p.id)).find(c => !out.includes(c.id));
+  if (out.includes(p.id)) { real[d] = passed[p.id]; quiet++; publish('d' + d, d + 'T17:00', 'Гуляем по острову'); continue; }
+  if (k % 2 && free) passed[free.id] = p.id;
+  const it = k % 2 && free ? free : p;
+  real[d] = it.id; publish('d' + d, d + 'T17:00', `Гуляем по острову: ${word(it.title)} и вокруг`);
+}
+assert.ok(quiet >= 2, 'videos that changed places: ' + quiet);
+at('2027-01-15T12:00'); await S.catchUpSchedule(await S.getDb().select().from(S.contentItems));
+const wrong = []; for (const [d, id] of Object.entries(real)) if ((await on(d))[0]?.id !== id) wrong.push(d); assert.ok(wrong.length >= 3, 'the plan alone is wrong: ' + wrong);
+await S.connectInstagram(KEY, 'Данил'); for (let more = true; more;) { const r = await S.checkPosts(); assert.equal(r.error, undefined); more = r.more; }
+for (const [d, id] of Object.entries(real)) assert.deepEqual((await on(d)).map(c => c.id), [id], d);
+for (const d of names) assert.deepEqual((await on(d)).map(c => c.created_by), ['Instagram'], d + ' had only a name');
+assert.equal((await on('2026-12-29')).length, 0); assert.equal((await get(nothing.id)).production_status === 'published', Object.values(real).includes(nothing.id));
+assert.equal((await one("SELECT count(*) n FROM content_items WHERE production_status = 'published' AND published_at BETWEEN '2026-12-26' AND '2027-01-14'")).n, 19, 'one per day, nothing twice');
+await settled('2027-01-15T13:05');
 
 await mf.dispose();
 console.log('instagram sync: ok');
