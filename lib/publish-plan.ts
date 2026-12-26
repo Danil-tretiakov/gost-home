@@ -43,8 +43,8 @@ const SPACING = 3;
 /** Is this item scheduled by the plan (Reels, still to be published)? */
 export const isSchedulable = (i: ScheduleItem) => i.type === 'reel' && i.productionStatus !== 'published' && i.productionStatus !== 'cancelled';
 
-/** Stages where the video exists (filmed or later) but is not marked «Выложено». «Сценарий» is not filmed yet, so it cannot have gone out. */
-const AUTO_PUBLISH_FROM = ['shot', 'editing', 'awaiting_feedback', 'changes_requested', 'approved'];
+/** Every working stage. «Сценарий» too (Данил, 26 Dec 2026): stages are often not updated in time, and what stood on a day must stay there. */
+const AUTO_PUBLISH_FROM = ['planned', 'shot', 'editing', 'awaiting_feedback', 'changes_requested', 'approved'];
 /** Calendar day in Phuket of a stored timestamp (Thailand is UTC+7 all year, no daylight saving). */
 const phuketDay = (ms: number) => new Date(ms + 7 * 3_600_000).toISOString().slice(0, 10);
 
@@ -52,14 +52,14 @@ const phuketDay = (ms: number) => new Date(ms + 7 * 3_600_000).toISOString().sli
  * Reels whose publish day is over while nobody pressed «Выложено» (Данил, 15 Dec 2026: «если я забыл отметить, пусть
  * отмечается выложенным», otherwise the rotation shifts). They are marked published on their planned day (lib/resync.ts),
  * which keeps the plan exactly as it was. Left to the schedule instead, which gives them a new day as before:
- * - «Сценарий» (nothing filmed yet);
- * - an item changed after its day, e.g. «Выложено» taken back: someone has already looked at it, so it is not marked again;
+ * - an item created after that day (a past date typed into a new card);
+ * - «Выложено» taken back: applyStatusChange clears the past day, so it is not marked again. Other edits after the day do not matter;
  * - a day that already has a published Reels (another video went out instead). At most one item per day.
  */
 export function overdueToPublish<T extends ScheduleItem>(items: T[], today: string): T[] {
   const taken = new Set(items.filter(i => i.type === 'reel' && i.productionStatus === 'published' && i.publishedAt).map(i => i.publishedAt!));
-  const untouched = (i: T) => { const t = Date.parse(i.updatedAt ?? ''); return !Number.isFinite(t) || phuketDay(t) <= i.plannedPublishDate!; };
-  const due = items.filter(i => i.type === 'reel' && AUTO_PUBLISH_FROM.includes(i.productionStatus) && !!i.plannedPublishDate && i.plannedPublishDate < today && untouched(i))
+  const existed = (i: T) => { const t = Date.parse(i.createdAt ?? ''); return !Number.isFinite(t) || phuketDay(t) <= i.plannedPublishDate!; };
+  const due = items.filter(i => i.type === 'reel' && AUTO_PUBLISH_FROM.includes(i.productionStatus) && !!i.plannedPublishDate && i.plannedPublishDate < today && existed(i))
     .sort((a, b) => a.plannedPublishDate!.localeCompare(b.plannedPublishDate!) || READY.indexOf(a.productionStatus) - READY.indexOf(b.productionStatus)
       || (a.createdAt ?? '').localeCompare(b.createdAt ?? '') || a.id.localeCompare(b.id));
   const out: T[] = [];

@@ -158,18 +158,18 @@ assert.ok(changes.every(c => c.date && c.date >= today));
     item('edit', 'editing', '2026-12-12'),
     item('fb', 'awaiting_feedback', '2026-12-07'),
     item('shot', 'shot', '2026-12-06'),
-    item('script', 'planned', '2026-12-13'),                                   // «Сценарий»: not filmed, can't have gone out
+    item('script', 'planned', '2026-12-13'),                                   // «Сценарий» stays on its day too (26 Dec 2026)
     item('busy', 'approved', '2026-12-14'),                                    // 14 Dec already has a published Reels
-    item('back', 'approved', '2026-12-11', { updatedAt: '2026-12-11T17:00:00.000Z' }), // changed at 00:00 on 12 Dec (Phuket): «Выложено» taken back
-    item('late', 'approved', '2026-12-10', { updatedAt: '2026-12-10T16:59:00.000Z' }), // last change 23:59 on its own day: still untouched
+    item('new', 'approved', '2026-12-11', { createdAt: '2026-12-11T17:00:00.000Z' }), // created at 00:00 on 12 Dec (Phuket), after its day
+    item('late', 'approved', '2026-12-10', { createdAt: '2026-12-10T16:59:00.000Z', updatedAt: at('2026-12-14') }), // created 23:59 on its own day, edited later: still marked
     item('a09', 'editing', '2026-12-09'), item('b09', 'approved', '2026-12-09'),       // two on one day: the more ready one
     item('today', 'approved', '2026-12-16'),                                   // its day is not over yet
     item('none', 'approved', null),
     item('gone', 'cancelled', '2026-12-08'), item('pause', 'paused', '2026-12-05'),
     { ...item('yt', 'editing', '2026-12-04'), type: 'youtube' },
   ];
-  assert.deepEqual(overdueToPublish(items, '2026-12-16').map(i => i.id), ['shot', 'fb', 'b09', 'late', 'edit', 'due']);
-  assert.deepEqual(overdueToPublish(items, '2026-12-15').map(i => i.id), ['shot', 'fb', 'b09', 'late', 'edit'], 'the day itself is not over');
+  assert.deepEqual(overdueToPublish(items, '2026-12-16').map(i => i.id), ['shot', 'fb', 'b09', 'late', 'edit', 'script', 'due']);
+  assert.deepEqual(overdueToPublish(items, '2026-12-15').map(i => i.id), ['shot', 'fb', 'b09', 'late', 'edit', 'script'], 'the day itself is not over');
   assert.equal(overdueToPublish(items.filter(i => i.id !== 'pub'), '2026-12-16').some(i => i.id === 'busy'), true, 'a free day is marked');
 }
 console.log('publish-plan: ok');

@@ -43,7 +43,7 @@ const uuid = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const facts = ['Лиза', 'Марк', 'Юля', 'Андрей', 'Лиза', 'Марк', 'Юля', 'Лиза', 'Андрей', 'Юля'];
 for (const [k, m] of facts.entries()) await insert(uuid(k + 1), m, 'published', day(k - 11), day(k - 11));
 const X = uuid(50);
-await insert(X, 'Лада', 'approved', day(-1));
+await insert(X, 'Лада', 'planned', day(-1)); // still at «Сценарий», like the video of 25 Dec 2026
 await d1.prepare('UPDATE content_items SET updated_at = ? WHERE id = ?').bind(noon(-2), X).run();
 const queue = [['Лиза', 'approved'], ['Марк', 'editing'], ['Юля', 'editing'], ['Андрей', 'editing'], ['Лиза', 'editing'], ['Марк', 'approved'], ['Юля', 'editing'], ['Лиза', 'editing']];
 for (const [k, [m, st]] of queue.entries()) await insert(uuid(60 + k), m, st, day(k));
@@ -65,7 +65,7 @@ const x = await one('SELECT * FROM content_items WHERE id = ?', X);
 assert.deepEqual([x.production_status, x.published_at, x.revision, x.updated_by], ['published', day(-1), 2, 'Автоматически']);
 assert.equal(await count("SELECT count(*) n FROM status_events WHERE content_id = ? AND to_status = 'published'", X), 1, 'marked once');
 const ev = await one("SELECT * FROM status_events WHERE content_id = ? AND to_status = 'published'", X);
-assert.deepEqual([ev.from_status, ev.actor, ev.comment], ['approved', 'Автоматически', 'Дата публикации прошла']);
+assert.deepEqual([ev.from_status, ev.actor, ev.comment], ['planned', 'Автоматически', 'Дата публикации прошла']);
 assert.equal(await count("SELECT count(*) n FROM audit_events WHERE entity_id = ? AND action = 'status'", X), 1);
 for (const got of [a, b]) assert.equal(got.find(r => r.id === X).productionStatus, 'published', 'the page gets the marked list');
 rows = await all();
@@ -79,6 +79,7 @@ assert.equal(await count('SELECT count(*) n FROM audit_events'), events, 'idle l
 
 // «Выложено» taken back today (it did not go out): it is not marked again and gets a new day from the schedule.
 assert.equal(await W.applyStatusChange(d1, { id: X, revision: 2, from: 'published', to: 'approved', publishedAt: null, comment: '', actor: 'T', previousPublishedAt: day(-1) }), true);
+assert.equal((await one('SELECT planned_publish_date d FROM content_items WHERE id = ?', X)).d, null, 'the past day is dropped');
 await R.resyncPublishDates('T', today);
 await R.catchUpSchedule(rowsForApi(await all()), today);
 const back = await one('SELECT * FROM content_items WHERE id = ?', X);

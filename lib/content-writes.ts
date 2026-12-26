@@ -42,8 +42,12 @@ export async function applyStatusChange(db: Db, c: StatusChange, now = new Date(
   const sql = q(db);
   const auditId = crypto.randomUUID();
   const eventId = crypto.randomUUID();
+  // Back from «Выложено» or «Отменено»: a past day is dropped, the schedule gives a new one. Otherwise the item would be marked published on it again.
+  const today = new Date(Date.parse(now) + 7 * 3_600_000).toISOString().slice(0, 10); // Phuket, UTC+7
+  const reopened = (c.from === 'published' || c.from === 'cancelled') && c.to !== 'published' && c.to !== 'cancelled' ? 1 : 0;
   const results = await db.batch([
-    sql`UPDATE content_items SET production_status = ${c.to}, published_at = ${c.publishedAt}, updated_at = ${now}, updated_by = ${c.actor}, revision = revision + 1
+    sql`UPDATE content_items SET production_status = ${c.to}, published_at = ${c.publishedAt},
+      planned_publish_date = CASE WHEN ${reopened} = 1 AND type = 'reel' AND planned_publish_date < ${today} THEN NULL ELSE planned_publish_date END, updated_at = ${now}, updated_by = ${c.actor}, revision = revision + 1
       WHERE id = ${c.id} AND revision = ${c.revision} AND production_status = ${c.from}`,
     sql`INSERT INTO audit_events (id, entity, entity_id, action, actor, at, before, after)
       SELECT ${auditId}, 'content', ${c.id}, 'status', ${c.actor}, ${now},
