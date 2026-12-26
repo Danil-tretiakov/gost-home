@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { Camera, CheckCheck, Clapperboard, FileText, Film, Hammer, PackageCheck,  House, LogOut, PanelLeftClose, PanelLeftOpen, Plus, Search, type LucideIcon } from 'lucide-react';
+import { ChartColumn, Camera, CheckCheck, Clapperboard, FileText, Film, Hammer, PackageCheck,  House, LogOut, PanelLeftClose, PanelLeftOpen, Plus, Search, type LucideIcon } from 'lucide-react';
 import Calendar from './calendar';
 import ContentDrawer from './content-drawer';
 import { SHOOT_TEAM } from '../lib/shoot-team';
@@ -11,10 +11,11 @@ import { nextYoutubeDay, publishPlan, VACANT } from '../lib/publish-plan';
 import { AiStudio, AutoplanPanel, BackupPanel, IntegrationsPanel } from './workspace-panels';
 import { api, bangkokToday, dayLabel, monthLabel, newContentDraft, type ClientAccess, type ContentDraft, type ContentItem, type Shoot, shiftMonth } from './workspace-types';
 import { TeamPanel } from './team-panel';
+import { Analytics } from './analytics';
 
-type Section = 'home' | 'shoots' | 'content' | 'approval' | 'ai' | 'settings';
+type Section = 'home' | 'shoots' | 'content' | 'analytics' | 'approval' | 'ai' | 'settings';
 const NAV: [Section, LucideIcon, string][] = [
-  ['home', House, 'Главная'], ['shoots', Clapperboard, 'Календарь съёмок'], ['content', FileText, 'Контент-план'],
+  ['home', House, 'Главная'], ['shoots', Clapperboard, 'Календарь съёмок'], ['content', FileText, 'Контент-план'], ['analytics', ChartColumn, 'Аналитика'],
 ];
 const color = (name: string) => SHOOT_TEAM.find(t => t[0] === name)?.[2] ?? '#889';
 
@@ -87,7 +88,7 @@ export default function Workspace({ access }: { access: ClientAccess }) {
     <aside className="side">
       <div className="side-top"><button className="brand" onClick={() => go('home')} title="GOST HOME"><span className="logo" aria-hidden>G</span><span className="brand-text">GOST HOME<i>Content studio</i></span></button>
         <button className="collapse icon-btn" aria-label={collapsed ? 'Развернуть меню' : 'Свернуть меню'} onClick={() => setCollapsed(!collapsed)}>{collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}</button></div>
-      <nav aria-label="Разделы">{NAV.map(([key, NavIcon, label]) => <button key={key} className={'nav ' + (section === key ? 'active' : '')} aria-current={section === key ? 'page' : undefined} onClick={() => go(key)} title={label}>
+      <nav aria-label="Разделы">{NAV.filter(([key]) => key !== 'analytics' || internal).map(([key, NavIcon, label]) => <button key={key} className={'nav ' + (section === key ? 'active' : '')} aria-current={section === key ? 'page' : undefined} onClick={() => go(key)} title={label}>
         <span className="nav-icon" aria-hidden><NavIcon size={17} strokeWidth={1.8} /></span><span className="nav-label">{label}</span>
         {key === 'approval' && summary.awaitingFeedback > 0 && <em>{summary.awaitingFeedback}</em>}</button>)}</nav>
       {access.email && <div className="side-bottom"><span className="me" title={access.email}><span className="avatar-s" aria-hidden>{(access.memberName ?? access.name ?? access.email)[0].toUpperCase()}</span><span className="nav-label">{access.roleLabel ?? 'Без роли'}</span></span>
@@ -112,6 +113,7 @@ export default function Workspace({ access }: { access: ClientAccess }) {
         {loading ? <div className="skeleton" aria-busy="true">Загружаем…</div> :
           section === 'home' ? <Home summary={summary} items={items} shoots={shoots} today={today} month={month} setMonth={setMonth} plan={plan} onGo={go} /> :
           section === 'content' ? <ContentPlan plan={plan} items={visible} allItems={items} shoots={shoots} summary={summary} month={month} setMonth={setMonth} canEdit={canEdit} access={access} onOpen={open} onReschedule={reschedule} onQuick={quickStatus} onAdd={() => setDrawer(newContentDraft({ plannedPublishDate: null }))} onReload={load} /> :
+          section === 'analytics' ? (internal ? <Analytics /> : <p className="empty-line big">Аналитика видна только команде после входа.</p>) :
           section === 'approval' ? <Approval items={visible} shoots={shoots} canEdit={canEdit} summary={summary} month={month} onOpen={open} onReschedule={reschedule} onQuick={quickStatus} /> :
           section === 'ai' ? <AiStudio items={items} canEdit={canEdit} canRead={internal} /> :
           <Settings key={planRevision} plan={plan} revision={planRevision} canEdit={canEdit} access={access} onReload={load} onSaved={(p, r) => { setPlan(old => ({ ...p, heldDays: old.heldDays })); setPlanRevision(r); }} />}
@@ -128,7 +130,7 @@ function readHash(): Section {
   return (NAV.map(n => n[0]) as string[]).includes(h) ? h as Section : 'home';
 }
 function titleOf(s: Section) {
-  return ({ home: 'Производственная сводка', shoots: 'Календарь съёмок', content: 'Контент-план', approval: 'Согласование', ai: 'Higgsfield AI', settings: 'Настройки' })[s];
+  return ({ home: 'Производственная сводка', shoots: 'Календарь съёмок', content: 'Контент-план', analytics: 'Аналитика Instagram', approval: 'Согласование', ai: 'Higgsfield AI', settings: 'Настройки' })[s];
 }
 
 type Summary = ReturnType<typeof monthSummary>;

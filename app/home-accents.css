@@ -88,3 +88,6 @@
 .place-photo b{font-weight:500;min-width:0;flex:1}
 .place-photo button{font-size:11px;padding:6px 10px;min-height:0}
 @media(max-width:480px){.script-card .script-thumb{width:80px;height:60px}}
+
+/* Четыре раздела помещаются в меню телефона без прокрутки */
+@media(max-width:760px){.side .nav-icon{display:none}.side nav{justify-content:space-between;gap:0}.side .nav{width:auto;padding:8px 7px}}
