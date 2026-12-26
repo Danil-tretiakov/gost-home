@@ -21,6 +21,8 @@ export async function GET() {
     const today = bangkokDay(new Date().toISOString())!;
     const from = addDays(today, -275); // three 90-day periods and a margin
     const [conn] = await all(`SELECT token_cipher IS NOT NULL AS connected, account_name, last_sync_at, last_error FROM integration_connections WHERE provider = ?`, 'instagram');
+    // Never connected: nothing to read yet. After a disconnect the row stays, so the history is still shown.
+    if (!conn) return Response.json({ today, connected: false, account: null, lastSyncAt: null, lastError: null, reels: [], snapshots: [], days: [] }, { headers: { 'Cache-Control': 'no-store' } });
     const media = await all(`SELECT m.media_id, m.permalink, m.caption, m.timestamp, m.views, m.reach, m.like_count, m.comments_count, m.shares, m.saves, m.avg_watch_ms, m.skip_rate, c.title, c.primary_member
       FROM instagram_media m LEFT JOIN content_items c ON c.id = m.content_id
       WHERE m.timestamp >= ? AND (m.media_product_type = 'REELS' OR (m.media_product_type IS NULL AND m.media_type = 'VIDEO')) ORDER BY m.timestamp DESC`, from);

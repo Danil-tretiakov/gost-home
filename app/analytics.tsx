@@ -20,7 +20,7 @@ export function Analytics() {
   const a = useMemo(() => (data ? analyze({ reels: data.reels, snapshots: data.snapshots, account: data.days, today: data.today, period }) : null), [data, period]);
   if (error) return <div role="alert" className="error">{error}</div>;
   if (!data || !a) return <div className="skeleton" aria-busy="true">Загружаем…</div>;
-  if (!data.reels.length) return <p className="empty-line big">{data.connected ? 'Instagram подключён, данные ещё загружаются.' : 'Instagram ещё не подключён. Цифры появятся здесь после входа.'}</p>;
+  if (!data.reels.length) return <Empty data={data} />;
   const synced = data.lastSyncAt ? new Date(data.lastSyncAt).toLocaleString('ru', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : null;
   return <div className="an">
     <div className="an-bar">
@@ -39,6 +39,13 @@ export function Analytics() {
     <Reels a={a} />
     <p className="hint">Обычный ролик считается по медиане: половина роликов набрала больше, половина меньше. Ролики младше 3 дней ещё набирают и в сравнение не входят{a.fresh ? ` (сейчас ${a.fresh})` : ''}. Прочерк значит, что Instagram не дал цифру.</p>
   </div>;
+}
+/** Before the first figures: says what is missing, never shows zeros or sample numbers. */
+function Empty({ data }: { data: Data }) {
+  const [title, text] = !data.connected ? ['Instagram ещё не подключён', 'Цифр пока нет. После подключения здесь появятся просмотры, охват и комментарии: было и стало, лучшие и слабые ролики, что исправить и что добавить.']
+    : data.lastError ? ['Instagram подключён, но цифры не пришли', `Ответ Instagram: ${data.lastError}`]
+    : ['Instagram подключён, цифры загружаются', 'Сайт собирает ролики сам, обычно в течение часа.'];
+  return <section className="an-verdict"><h2>{title}</h2><p>{text}</p></section>;
 }
 const prevEnd = (a: Analysis) => new Date(Date.parse(a.start + 'T00:00:00Z') - 864e5).toISOString().slice(0, 10);
 
