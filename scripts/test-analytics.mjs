@@ -23,6 +23,7 @@ assert.equal(themeOf({ title: 'Вилла Акара, интервью с Оль
 const fall = run(make(i => (i < 30 ? 1000 : 3000) + i * 7));
 assert.equal(fall.verdict.tone, 'bad');
 assert.equal(fall.kpis.find(k => k.key === 'comments').now, null, 'missing is not zero');
+assert.doesNotMatch(fall.kpis.find(k => k.key === 'comments').hint, /всего/);
 assert.equal(fall.kpis.find(k => k.key === 'followers').now, null);
 assert.match(titles(fall.findings), /Удержание пока не видно/);
 assert.doesNotMatch(titles(fall.findings), /листают|Смотрят меньше/);

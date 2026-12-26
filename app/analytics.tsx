@@ -32,7 +32,7 @@ export function Analytics() {
     <div className="an-kpis">{a.kpis.map(k => <Tile key={k.key} k={k} />)}</div>
     {(a.findings.length > 0 || a.advice.length > 0) && <div className="an-cols">
       <Notes title="Что видно" items={a.findings} />
-      <div><Todo title="Что исправить" kind="fix" items={a.advice} /><Todo title="Что добавить" kind="add" items={a.advice} /></div>
+      <div><Todo title="Что исправить" kind="fix" items={a.advice} empty={a.verdict.tone === 'bad' ? 'Просмотры упали, но где именно слабое место, по этим цифрам не видно.' : undefined} /><Todo title="Что добавить" kind="add" items={a.advice} /></div>
     </div>}
     <Chart a={a} />
     <div className="an-cols"><Groups title="По актёрам" rows={a.members} dots /><Groups title="По темам" rows={a.themes} /></div>
@@ -57,10 +57,10 @@ function Notes({ title, items }: { title: string; items: Finding[] }) {
   return <section className="members-card"><div className="card-head"><h2>{title}</h2></div>
     {items.length ? <ul className="an-notes">{items.map(f => <li key={f.title} className={f.tone}><b>{f.title}</b>{f.basis === 'guess' && <Guess />}<p>{f.text}</p></li>)}</ul> : <p className="empty-line">Заметных отличий нет.</p>}</section>;
 }
-function Todo({ title, kind, items }: { title: string; kind: Advice['kind']; items: Advice[] }) {
+function Todo({ title, kind, items, empty = 'Явных слабых мест в цифрах нет.' }: { title: string; kind: Advice['kind']; items: Advice[]; empty?: string }) {
   const list = items.filter(i => i.kind === kind).slice(0, 4), Icon = kind === 'fix' ? Wrench : Plus;
   return <section className="members-card an-todo"><div className="card-head"><h2>{title}</h2></div>
-    {list.length ? <ul className="an-notes">{list.map(f => <li key={f.title}><Icon size={14} aria-hidden /><b>{f.title}</b>{f.basis === 'guess' && <Guess />}<p>{f.text}</p></li>)}</ul> : <p className="empty-line">Явных слабых мест в цифрах нет.</p>}</section>;
+    {list.length ? <ul className="an-notes">{list.map(f => <li key={f.title}><Icon size={14} aria-hidden /><b>{f.title}</b>{f.basis === 'guess' && <Guess />}<p>{f.text}</p></li>)}</ul> : <p className="empty-line">{empty}</p>}</section>;
 }
 
 type Bar = { key: string; label: string; title: string; views: number; now: boolean; href: string | null };

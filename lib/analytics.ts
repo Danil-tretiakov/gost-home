@@ -105,11 +105,12 @@ export function analyze(input: { reels: Reel[]; snapshots: Snapshot[]; account: 
   };
 
   const typical = med(r => r.views);
+  const talked = sum(now.map(r => r.comments));
   const kpis: Kpi[] = [{ key: 'typical', label: 'Обычный ролик', hint: 'просмотров, медиана', ...typical }];
   kpis.push({ key: 'views', label: 'Все просмотры', hint: `роликов: ${now.length}, было ${was.length}`, was: sum(was.map(r => r.views)), now: sum(now.map(r => r.views)) });
   const reach = perDay(d => d.reach);
   kpis.push(reach ? { key: 'reach', label: 'Охват в день', hint: 'весь аккаунт, в среднем', ...reach } : { key: 'reach', label: 'Охват ролика', hint: 'людей, медиана', ...med(r => r.reach) });
-  kpis.push({ key: 'comments', label: 'Комментарии', hint: `на обычный ролик, всего ${num(sum(now.map(r => r.comments)) ?? 0)}`, ...med(r => r.comments) });
+  kpis.push({ key: 'comments', label: 'Комментарии', hint: talked === null ? 'на обычный ролик' : `на обычный ролик, всего ${num(talked)}`, ...med(r => r.comments) });
   kpis.push({ key: 'spread', label: 'Пересылки и сохранения', hint: 'на 1 000 просмотров', ...med(spread) });
   const gained = perDay(d => (d.follows === null || d.unfollows === null ? null : d.follows - d.unfollows));
   kpis.push({ key: 'followers', label: 'Прирост подписчиков', hint: 'в день, за вычетом отписок', ...(gained ?? { was: null, now: null }) });
