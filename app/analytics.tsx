@@ -45,7 +45,7 @@ function Empty({ data }: { data: Data }) {
   const [title, text] = !data.connected ? ['Instagram ещё не подключён', 'Цифр пока нет. После подключения здесь появятся просмотры, охват и комментарии: было и стало, лучшие и слабые ролики, что исправить и что добавить.']
     : data.lastError ? ['Instagram подключён, но цифры не пришли', `Ответ Instagram: ${data.lastError}`]
     : ['Instagram подключён, цифры загружаются', 'Сайт собирает ролики сам, обычно в течение часа.'];
-  return <section className="an-verdict"><h2>{title}</h2><p>{text}</p></section>;
+  return <section className="an-verdict"><h2>{title}</h2><p>{text}</p>{!data.connected && <p><a href="/instagram">Подключить</a></p>}</section>;
 }
 const prevEnd = (a: Analysis) => new Date(Date.parse(a.start + 'T00:00:00Z') - 864e5).toISOString().slice(0, 10);
 

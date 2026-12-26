@@ -233,12 +233,12 @@ const posts: Work = async ({ conn, token }, state) => {
   }
   for (const o of publish) {
     const i = byId.get(o.card)!;
-    await applyStatusChange(d1(), { id: i.id, revision: i.revision, from: i.productionStatus, to: 'published', publishedAt: o.day, previousPublishedAt: i.publishedAt, actor: INSTAGRAM, comment: rowOf.get(o.post)!.permalink ?? '' }, now);
+    await applyStatusChange(d1(), { id: i.id, revision: i.revision, from: i.productionStatus, to: 'published', publishedAt: o.day, previousPublishedAt: i.publishedAt, actor: INSTAGRAM, comment: 'Вышел в Instagram' }, now);
   }
   for (const c of made) {
-    const m = rowOf.get(c.post)!, known = byId.get(c.id);
-    if (!known) await applyContentCreate(d1(), { id: c.id, type: 'reel', title: headline(m.caption) ?? 'Ролик без подписи', description: '', primaryMember: c.member, shootId: null, places: '', plannedPublishDate: c.day, driveUrl: '', productionStatus: 'approved', actor: INSTAGRAM }, [], now);
-    if (known?.productionStatus !== 'published' || known.publishedAt !== c.day) await applyStatusChange(d1(), { id: c.id, revision: known?.revision ?? 1, from: known?.productionStatus ?? 'approved', to: 'published', publishedAt: c.day, previousPublishedAt: known?.publishedAt ?? null, actor: INSTAGRAM, comment: m.permalink ?? '' }, now);
+    const known = byId.get(c.id);
+    if (!known) await applyContentCreate(d1(), { id: c.id, type: 'reel', title: headline(rowOf.get(c.post)!.caption) ?? 'Ролик без подписи', description: '', primaryMember: c.member, shootId: null, places: '', plannedPublishDate: c.day, driveUrl: '', productionStatus: 'approved', actor: INSTAGRAM }, [], now);
+    if (known?.productionStatus !== 'published' || known.publishedAt !== c.day) await applyStatusChange(d1(), { id: c.id, revision: known?.revision ?? 1, from: known?.productionStatus ?? 'approved', to: 'published', publishedAt: c.day, previousPublishedAt: known?.publishedAt ?? null, actor: INSTAGRAM, comment: 'Вышел в Instagram' }, now);
   }
   await run([
     links.length > 0 && sql`UPDATE instagram_media SET content_id = l.value ->> 'card', matched_by = l.value ->> 'by', matched_at = ${now} FROM json_each(${JSON.stringify(links)}) l
@@ -297,6 +297,6 @@ const figures: Work = async ({ conn, token }, state) => {
         ON CONFLICT(media_id, day) DO UPDATE SET views = excluded.views, reach = excluded.reach, likes = excluded.likes, comments = excluded.comments, shares = excluded.shares, saves = excluded.saves`,
     ]);
   }
-  return { more: due.length > CALLS * PER_CALL || !!state.older || (!!state.days && state.days.from > state.days.first) };
+  return { more: due.length > CALLS * PER_CALL || (!!state.days && state.days.from > state.days.first) };
 };
 export const collectFigures = () => guarded('figures', figures);

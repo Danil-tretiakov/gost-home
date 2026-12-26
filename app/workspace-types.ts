@@ -11,7 +11,11 @@ export type ContentItem = {
   driveUrl: string; responsible: string | null; createdAt: string; createdBy: string; updatedAt: string; updatedBy: string;
   /** Set only while awaiting_feedback: 'author' once the reviewer asked for changes on the newest version, 'reviewer' once it's waiting on a decision. Absent elsewhere. */
   reviewTurn?: 'author' | 'reviewer' | null;
+  /** The post this card went out as: its title in Instagram and the link. */
+  instagram?: { title: string | null; url: string | null } | null;
 };
+/** When the calendar was last compared with Instagram. Only for the team and only while connected. */
+export type InstagramCheck = { checkedAt: string | null; error: string | null };
 
 export type ContentDraft = Omit<ContentItem, 'revision' | 'createdAt' | 'createdBy' | 'updatedAt' | 'updatedBy' | 'publishedAt'> & {
   revision?: number; publishedAt?: string | null;

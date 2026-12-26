@@ -9,7 +9,7 @@ import { monthSummary } from '../lib/content-metrics';
 import { DEFAULT_PLAN, type PlanSettings } from '../lib/plan-settings';
 import { nextYoutubeDay, publishPlan, VACANT } from '../lib/publish-plan';
 import { AiStudio, AutoplanPanel, BackupPanel, IntegrationsPanel } from './workspace-panels';
-import { api, bangkokToday, dayLabel, monthLabel, newContentDraft, type ClientAccess, type ContentDraft, type ContentItem, type Shoot, shiftMonth } from './workspace-types';
+import { api, bangkokToday, dayLabel, monthLabel, newContentDraft, type ClientAccess, type ContentDraft, type ContentItem, type InstagramCheck, type Shoot, shiftMonth } from './workspace-types';
 import { TeamPanel } from './team-panel';
 import { Analytics } from './analytics';
 
@@ -29,6 +29,7 @@ export default function Workspace({ access }: { access: ClientAccess }) {
   const [shoots, setShoots] = useState<Shoot[]>([]);
   const [plan, setPlan] = useState<PlanSettings>(DEFAULT_PLAN);
   const [planRevision, setPlanRevision] = useState(0);
+  const [instagram, setInstagram] = useState<InstagramCheck | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [drawer, setDrawer] = useState<ContentDraft | null>(null);
@@ -38,10 +39,10 @@ export default function Workspace({ access }: { access: ClientAccess }) {
   const [query, setQuery] = useState('');
 
   const load = useCallback(async () => {
-    const results = await Promise.allSettled([api<ContentItem[]>('/api/content'), api<Shoot[]>('/api/shoots'), api<{ plan: PlanSettings; revision: number }>('/api/settings')]);
+    const results = await Promise.allSettled([api<ContentItem[]>('/api/content'), api<Shoot[]>('/api/shoots'), api<{ plan: PlanSettings; revision: number; instagram: InstagramCheck | null }>('/api/settings')]);
     if (results[0].status === 'fulfilled') setItems(results[0].value);
     if (results[1].status === 'fulfilled') setShoots(results[1].value);
-    if (results[2].status === 'fulfilled') { setPlan(results[2].value.plan); setPlanRevision(results[2].value.revision); }
+    if (results[2].status === 'fulfilled') { setPlan(results[2].value.plan); setPlanRevision(results[2].value.revision); setInstagram(results[2].value.instagram); }
     const failed = results.filter(r => r.status === 'rejected') as PromiseRejectedResult[];
     setError(failed.map(f => (f.reason as Error).message).join(' · '));
     setLoading(false);
@@ -63,7 +64,7 @@ export default function Workspace({ access }: { access: ClientAccess }) {
   const summary = useMemo(() => monthSummary(metricItems, month, today, plan), [metricItems, month, today, plan]);
   const visible = useMemo(() => {
     const q = query.trim().toLocaleLowerCase('ru');
-    return q ? items.filter(i => [i.title, i.primaryMember, ...i.participants, ...i.places].join(' ').toLocaleLowerCase('ru').includes(q)) : items;
+    return q ? items.filter(i => [i.title, i.instagram?.title, i.primaryMember, ...i.participants, ...i.places].join(' ').toLocaleLowerCase('ru').includes(q)) : items;
   }, [items, query]);
 
   async function quickStatus(item: ContentItem, to: ContentStatus) {
@@ -100,7 +101,7 @@ export default function Workspace({ access }: { access: ClientAccess }) {
       onShootsChanged={setShoots} /> :
       <main className="section-main">
         <header className="section-head">
-          <div><div className="crumbs">GOST HOME <span>/</span> {NAV.find(n => n[0] === section)![2]}</div>
+          <div><div className="crumbs">GOST HOME <span>/</span> {NAV.find(n => n[0] === section)![2]}{instagram?.checkedAt && !overdue(instagram) && <> <span>·</span> сверено с Instagram {moment(instagram.checkedAt)}</>}</div>
             <h1><span className="page-icon" aria-hidden><Icon size={18} strokeWidth={1.6} /></span>{titleOf(section)}</h1></div>
           <div className="head-actions">
             {(section === 'content' || section === 'approval') && <label className="search-box"><Search size={14} aria-hidden /><input aria-label="Поиск роликов" placeholder="Найти ролик" value={query} onChange={e => setQuery(e.target.value)} /></label>}
@@ -110,6 +111,7 @@ export default function Workspace({ access }: { access: ClientAccess }) {
           </div>
         </header>
         {error && <div role="alert" className="error">{error} <button className="small" onClick={() => { setLoading(true); load(); }}>Повторить</button></div>}
+        {instagram && overdue(instagram) && <div role="alert" className="error">Календарь не сверяется с Instagram{instagram.checkedAt && ` с ${moment(instagram.checkedAt)}`}. {instagram.error} {caps.admin && <a href="/instagram">Открыть</a>}</div>}
         {loading ? <div className="skeleton" aria-busy="true">Загружаем…</div> :
           section === 'home' ? <Home summary={summary} items={items} shoots={shoots} today={today} month={month} setMonth={setMonth} plan={plan} onGo={go} /> :
           section === 'content' ? <ContentPlan plan={plan} items={visible} allItems={items} shoots={shoots} summary={summary} month={month} setMonth={setMonth} canEdit={canEdit} access={access} onOpen={open} onReschedule={reschedule} onQuick={quickStatus} onAdd={() => setDrawer(newContentDraft({ plannedPublishDate: null }))} onReload={load} /> :
@@ -123,6 +125,10 @@ export default function Workspace({ access }: { access: ClientAccess }) {
       onOpenShoot={id => { setDrawer(null); setOpenShootId(id); go('shoots'); }} />}
   </div>;
 }
+
+const moment = (iso: string) => new Date(iso).toLocaleString('ru', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+/** The check runs every hour; one missed run is nothing to worry about. */
+const overdue = (i: InstagramCheck) => (i.checkedAt ? Date.now() - Date.parse(i.checkedAt) > 3 * 3_600_000 : !!i.error);
 
 function subscribeHash(cb: () => void) { window.addEventListener('hashchange', cb); window.addEventListener('popstate', cb); return () => { window.removeEventListener('hashchange', cb); window.removeEventListener('popstate', cb); }; }
 function readHash(): Section {
@@ -168,7 +174,7 @@ function planTableRow(i: PlanRow, { canEdit, today, shoots, onOpen, onQuick }: R
   return <tr key={i.id} className={'s-' + i.productionStatus + (i.date && i.date < today && i.productionStatus !== 'published' && i.productionStatus !== 'cancelled' ? ' late' : '')} onClick={() => onOpen(i)}>
     <td className="c-date">
       <span>{i.date ? dayLabel(i.date) : '—'}</span></td>
-    <td className="c-title"><span className="t">{i.title}</span>{shootOf && <small>съёмка {new Date(shootOf.date + 'T12:00').toLocaleDateString('ru', { day: 'numeric', month: 'short' })}</small>}</td>
+    <td className="c-title"><span className="t">{i.instagram?.title ?? i.title}</span>{i.instagram?.title && i.instagram.title !== i.title && <small>{i.title}</small>}{shootOf && <small>съёмка {new Date(shootOf.date + 'T12:00').toLocaleDateString('ru', { day: 'numeric', month: 'short' })}</small>}</td>
     <td className="c-member"><span className="person"><i className="dot" style={{ background: color(i.primaryMember) }} />{i.primaryMember}{i.participants.length ? <small> +{i.participants.length}</small> : null}</span></td>
     <td className="c-type"><span className={'tag t-' + i.type}>{CONTENT_TYPE_LABELS[i.type]}</span></td>
     <td className="c-status" onClick={e => canEdit && e.stopPropagation()}>
@@ -294,11 +300,11 @@ function MiniCalendar({ month, setMonth, allItems, today, members, plan }: { mon
     if (!d || !d.startsWith(month)) continue;
     const ready = i.productionStatus === 'approved' || i.productionStatus === 'published';
     const forDate = byDateMember.get(d) ?? new Map<string, CalEntry>();
-    forDate.set(i.primaryMember, { title: i.title, ready });
+    forDate.set(i.primaryMember, { title: i.instagram?.title ?? i.title, ready });
     byDateMember.set(d, forDate);
   }
   // A past day that had only a name keeps it (lib/resync.ts), so the calendar never loses a day.
-  for (const [d, m] of Object.entries(plan.heldDays ?? {})) if (d < today && d.startsWith(month) && !byDateMember.get(d)?.size) byDateMember.set(d, new Map([[m, { title: 'день прошёл, ролик не добавлен', ready: false, planned: true }]]));
+  for (const [d, m] of Object.entries(plan.heldDays ?? {})) if (d < today && d.startsWith(month) && !byDateMember.get(d)?.size) byDateMember.set(d, new Map([[m, { title: 'день прошёл без ролика', ready: false, planned: true }]]));
   // Future days come from the same automatic schedule the server stores (lib/publish-plan.ts): a slot without a video shows as a dashed placeholder.
   const monthEnd = monthCalendarCells(month).filter((d): d is string => !!d).at(-1)!;
   const horizon = Math.max(0, Math.round((Date.parse(monthEnd) - Date.parse(today)) / 864e5) + 1);

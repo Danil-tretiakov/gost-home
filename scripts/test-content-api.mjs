@@ -109,11 +109,10 @@ for (const r of fin2.rules.filter(r => r.active && r.note === 'тест')) await
 // Integrations and AI: honest "not connected" without keys, nothing secret in responses.
 assert.equal((await call('/api/integrations', undefined, {})).status, 403);
 const integ = (await call('/api/integrations')).data;
-assert.equal(integ.higgsfield.configured, false); assert.equal(integ.instagram.configured, false); assert.equal(integ.instagram.status, 'not_connected');
+assert.equal(integ.higgsfield.configured, false); assert.equal(integ.instagram.connected, false);
 assert.ok(!JSON.stringify(integ).includes('token_cipher') && !JSON.stringify(integ).toLowerCase().includes('tokencipher'));
-assert.equal((await call('/api/integrations', { action: 'instagram.sync' })).status, 409);
-const conn = await fetch(BASE + '/api/integrations/instagram/connect', { headers: H, redirect: 'manual' });
-assert.equal(conn.status, 303); assert.ok(!conn.headers.get('location').includes('instagram.com'), 'no OAuth start without app keys');
+assert.equal((await call('/api/integrations', { action: 'instagram.check' })).status, 409);
+assert.equal((await call('/api/integrations', { action: 'instagram.connect', key: 'не ключ' })).status, 400);
 assert.equal((await call('/api/ai', undefined, {})).status, 403);
 const proj = await call('/api/ai', { action: 'project.create', id: crypto.randomUUID(), title: 'Тест вставки', contentId: id });
 assert.equal(proj.status, 201);

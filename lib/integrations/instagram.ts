@@ -41,7 +41,7 @@ async function accounts(token: string): Promise<Account[]> {
 /** Checks a new key before it is stored: the right account, posts and figures both readable, and until when it works. */
 export async function checkKey(token: string): Promise<Account & { expiresAt: string | null }> {
   if (/^IG/.test(token)) throw new InstagramError('key', 'Это ключ другого вида, он живёт только 60 дней. Нужен ключ из «API setup with Unified login», он начинается с EAA.');
-  const all = await accounts(token);
+  const all = await accounts(token).catch(e => { throw e instanceof InstagramError && e.trouble === 'key' ? new InstagramError('key', 'Instagram не принял этот ключ. Скопируй его целиком или выпусти новый.') : e; });
   const own = all.find(a => a.username.toLowerCase() === ACCOUNT);
   if (!own) throw new InstagramError('rights', all.length ? `Это ключ от ${all.map(a => '@' + a.username).join(', ')}, а нужен от @${ACCOUNT}.` : `Ключ не открывает ни одного аккаунта Instagram. При выпуске выбери @${ACCOUNT}.`);
   await call(`${own.id}/media`, token, { fields: 'id', limit: '1' });

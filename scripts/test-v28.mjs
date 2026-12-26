@@ -1,5 +1,5 @@
 // v28: roles, team, week view, file storage guards, autoplan month boundary, restore safety,
-// and contract tests of the Higgsfield / Instagram adapters against a mocked fetch (no network, no keys, no paid calls).
+// and a contract test of the Higgsfield adapter against a mocked fetch (no network, no keys, no paid calls). Instagram: test-instagram-sync.mjs.
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -22,8 +22,6 @@ const { autoplan } = await load('lib/autoplan.ts');
 const { DEFAULT_PLAN } = await load('lib/plan-settings.ts');
 const B = await load('lib/backup.ts');
 const HF = await load('lib/integrations/higgsfield.ts');
-const IG = await load('lib/integrations/instagram.ts');
-const CR = await load('lib/integrations/crypto.ts');
 let passed = 0; const ok = () => passed++;
 
 /* ── Roles ── */
@@ -208,47 +206,6 @@ const HTML = Uint8Array.from(ascii('<html><script>alert(1)</script>'));
     assert.equal((await HF.poll('https://evil.example.com/requests/r1/status')).status, 'error'); assert.equal(seen.length, before, 'foreign status URL never fetched');
     const e = await HF.submit('bad-endpoint/x', {}, 'idem-2'); assert.equal(e.status, 'error'); assert.match(e.error, /HTTP 404/);
   } finally { globalThis.fetch = realFetch; }
-  ok();
-}
-/* ── Instagram adapter contract (mocked fetch) ── */
-{
-  const key = Buffer.alloc(32, 7).toString('base64');
-  globalThis.__TEST_ENV__ = { IG_APP_ID: '123', IG_APP_SECRET: 'appsecret', TOKEN_ENCRYPTION_KEY: key };
-  assert.equal(IG.instagramConfigured(), true);
-  const seen = []; const realFetch = globalThis.fetch;
-  globalThis.fetch = async (url, init = {}) => {
-    const u = new URL(String(url)); seen.push({ u, method: init.method ?? 'GET', body: init.body });
-    if (u.searchParams.get('access_token') === 'BAD') return Response.json({ error: { message: 'Invalid OAuth access token' } }, { status: 400 });
-    if (u.href === 'https://api.instagram.com/oauth/access_token') return Response.json({ data: [{ access_token: 'SHORT', user_id: 42, permissions: 'instagram_business_basic' }] });
-    if (u.pathname === '/access_token') return Response.json({ access_token: 'LONG', token_type: 'bearer', expires_in: 5_184_000 });
-    if (u.pathname === '/refresh_access_token') return Response.json({ access_token: 'LONG2', token_type: 'bearer', expires_in: 5_184_000 });
-    if (u.pathname.endsWith('/me')) return Response.json({ user_id: '1784', username: 'gosthome' });
-    if (u.pathname.endsWith('/me/media') && !u.searchParams.get('after')) return Response.json({ data: [{ id: '1', timestamp: '2026-11-19T15:30:00+0000', media_type: 'VIDEO', media_product_type: 'REELS', like_count: 5 }, { id: 'broken' }], paging: { next: 'https://graph.instagram.com/v25.0/me/media?after=X&access_token=LONG' } });
-    if (u.pathname.endsWith('/me/media')) return Response.json({ data: [{ id: '2', timestamp: '2026-11-18T10:00:00+0000', media_type: 'IMAGE' }], paging: { next: 'https://evil.example.com/steal' } });
-    return Response.json({ error: { message: 'Invalid OAuth access token' } }, { status: 400 });
-  };
-  try {
-    const r = await IG.exchangeCode('CODE', 'https://site.example');
-    const form = new URLSearchParams(seen[0].body);
-    assert.equal(seen[0].method, 'POST'); assert.equal(form.get('client_id'), '123'); assert.equal(form.get('grant_type'), 'authorization_code');
-    assert.equal(form.get('redirect_uri'), 'https://site.example/api/integrations/instagram/callback'); assert.equal(form.get('code'), 'CODE');
-    assert.equal(seen[1].u.searchParams.get('grant_type'), 'ig_exchange_token'); assert.equal(seen[1].u.searchParams.get('access_token'), 'SHORT');
-    assert.equal(r.accountName, 'gosthome'); assert.ok(!r.cipher.includes('LONG'), 'token stored encrypted only');
-    assert.equal(await CR.decryptToken(r.cipher, key), 'LONG');
-    const soon = new Date(Date.now() + 3 * 86_400_000).toISOString();
-    const u1 = await IG.usableToken(r.cipher, soon); assert.equal(u1.token, 'LONG2', 'refreshed when < 7 days remain'); assert.ok(u1.refreshed);
-    const u2 = await IG.usableToken(r.cipher, new Date(Date.now() + 30 * 86_400_000).toISOString()); assert.equal(u2.refreshed, null);
-    await assert.rejects(IG.usableToken(r.cipher, new Date(Date.now() - 1000).toISOString()), /истёк/);
-    const n0 = seen.length;
-    const media = await IG.fetchMedia('LONG');
-    assert.deepEqual(media.map(m => m.mediaId), ['1', '2'], 'broken items skipped, next page followed');
-    assert.equal(media[1].likeCount, null, 'missing metric stays null, not zero');
-    assert.equal(seen.slice(n0).some(s => s.u.hostname === 'evil.example.com'), false, 'foreign paging link never followed');
-    await assert.rejects(IG.fetchMedia('BAD', 1), /Instagram 400: Invalid OAuth access token/, 'API errors surface with the provider message');
-  } finally { globalThis.fetch = realFetch; }
-  globalThis.__TEST_ENV__ = { IG_APP_ID: '123' };
-  assert.equal(IG.instagramConfigured(), false, 'partial secrets: not configured');
-  await assert.rejects(IG.exchangeCode('CODE', 'https://x.example'), /not_configured/);
   ok();
 }
 console.log(`test-v28: ${passed} groups passed`);

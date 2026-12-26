@@ -1,12 +1,13 @@
-import { eq } from 'drizzle-orm';
+import { eq, isNotNull } from 'drizzle-orm';
 import { getD1, getDb } from '../../../db';
-import { contentItems, contentParticipants, editVersions, feedbackComments, shoots } from '../../../db/schema';
+import { contentItems, contentParticipants, editVersions, feedbackComments, instagramMedia, shoots } from '../../../db/schema';
 import { applyContentCreate, applyContentUpdate } from '../../../lib/content-writes';
 import { currentEditor, forbidden, internalReader, sameOrigin } from '../../../lib/actor';
 import { parseContentInput } from '../../../lib/content-values';
 import { storeShootValues } from '../../../lib/shoot-values';
 import { toClient } from '../../../lib/content-client';
 import { buildReviewTurns } from '../../../lib/review-turn';
+import { headline } from '../../../lib/instagram-match';
 import { catchUpSchedule, resyncQuietly } from '../../../lib/resync';
 
 export const dynamic = 'force-dynamic';
@@ -23,18 +24,21 @@ export async function GET() {
   try {
     const editor = await internalReader();
     const db = getDb();
-    const [loaded, parts, versions, returns] = await Promise.all([
+    const [loaded, parts, versions, returns, posts] = await Promise.all([
       db.select().from(contentItems), db.select().from(contentParticipants),
       db.select({ contentId: editVersions.contentId, id: editVersions.id, number: editVersions.number }).from(editVersions),
       db.select({ contentId: feedbackComments.contentId, versionId: feedbackComments.versionId, at: feedbackComments.at }).from(feedbackComments).where(eq(feedbackComments.kind, 'changes_requested')),
+      db.select({ contentId: instagramMedia.contentId, caption: instagramMedia.caption, permalink: instagramMedia.permalink }).from(instagramMedia).where(isNotNull(instagramMedia.contentId)),
     ]);
     // A publish day went by without «Выложено»: it is marked and the plan re-checked before the list goes out (lib/resync.ts).
     const rows = await catchUpSchedule(loaded);
     const byItem = new Map<string, string[]>();
     for (const p of parts) byItem.set(p.contentId, [...(byItem.get(p.contentId) ?? []), p.member]);
     const turns = buildReviewTurns(versions, returns);
+    // What really went out under this card (lib/instagram-sync.ts): its title in Instagram and the link.
+    const out = new Map(posts.map(p => [p.contentId, { title: headline(p.caption), url: p.permalink }]));
     // Visitors without a team role see the plan only: no edit links, scripts, internal places, responsible person or author names.
-    return Response.json(rows.map(r => ({ ...toClient(r, byItem.get(r.id) ?? [], turns.get(r.id) ?? null), ...(editor ? {} : { driveUrl: '', responsible: null, createdBy: '', updatedBy: '', description: '', places: [] }) })), { headers: { 'Cache-Control': 'no-store' } });
+    return Response.json(rows.map(r => ({ ...toClient(r, byItem.get(r.id) ?? [], turns.get(r.id) ?? null), instagram: out.get(r.id) ?? null, ...(editor ? {} : { driveUrl: '', responsible: null, createdBy: '', updatedBy: '', description: '', places: [] }) })), { headers: { 'Cache-Control': 'no-store' } });
   } catch {
     return Response.json({ error: 'Не удалось загрузить ролики' }, { status: 503 });
   }

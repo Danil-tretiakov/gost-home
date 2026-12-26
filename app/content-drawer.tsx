@@ -117,6 +117,7 @@ export default function ContentDrawer({ draft: initial, shoots, canEdit, canRevi
           </select>
           {draft.productionStatus === 'awaiting_feedback' && latest && <span className={'turn-badge ' + (needsNewVersion ? 'turn-author' : 'turn-reviewer')}>{needsNewVersion ? 'Ждём от автора' : 'Ждёт решения'}</span>}
           {draft.publishedAt && <small>опубликовано {new Date(draft.publishedAt + 'T12:00').toLocaleDateString('ru')}</small>}
+          {draft.instagram?.url && <a className="link-button" href={draft.instagram.url} target="_blank" rel="noreferrer noopener">Instagram ↗</a>}
           {canEdit && draft.productionStatus === 'published' && !pending && <button type="button" className="link-button" disabled={busy} onClick={() => { setPublishedAt(draft.publishedAt ?? defaultPublishedAt(draft)); setPending('published'); }}>Изменить дату</button>}
         </div>
         {pending && <div className="status-confirm">

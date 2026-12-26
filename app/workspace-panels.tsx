@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { SHOOT_TEAM } from '../lib/shoot-team';
 import { RATE_MODELS, RATE_MODEL_LABELS, formatMoney } from '../lib/finance';
-import { CONTENT_STATUS_LABELS } from '../lib/content-status';
 import { api, bangkokToday, dayLabel, monthLabel, shiftMonth, type ContentItem } from './workspace-types';
 
 const NAMES = SHOOT_TEAM.map(t => t[0]);

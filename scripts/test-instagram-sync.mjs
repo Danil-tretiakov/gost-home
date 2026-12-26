@@ -117,7 +117,7 @@ assert.deepEqual((await all('SELECT name FROM d1_migrations')).map(r => r.name),
 // ---- Keys that do not fit are refused, with a reason and without the key -----------------------------------------
 const refused = async (key, text) => { await assert.rejects(S.connectInstagram(key, 'Данил'), e => { assert.match(e.message, text); assert.ok(!e.message.includes(key)); return true; }); assert.equal(await conn(), undefined); };
 await refused('IG' + 'x'.repeat(60), /60 дней/);
-await refused('EAA' + 'z'.repeat(60), /больше не действует/);
+await refused('EAA' + 'z'.repeat(60), /не принял этот ключ/);
 meta.name = 'somebody_else'; await refused(KEY, /@somebody_else, а нужен от @gosthome_phuket/); meta.name = 'gosthome_phuket';
 meta.refuse = /reach/; await refused(KEY, /нет права на статистику/); meta.refuse = /$^/;
 await S.connectInstagram(KEY, 'Данил');
