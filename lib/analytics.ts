@@ -97,11 +97,12 @@ export function analyze(input: { reels: Reel[]; snapshots: Snapshot[]; account: 
   const fresh = now.length - now.filter(r => r.day <= settled).length;
   const med = (f: (r: Reel) => number | null): Pair => ({ was: median(wasR.map(f)), now: median(nowR.map(f)) });
 
-  const accNow = input.account.filter(d => d.day >= start && d.day < today), accWas = input.account.filter(d => d.day >= prevStart && d.day < start);
+  // Instagram completes a day within 48 hours: the last days would look like a fall.
+  const accNow = input.account.filter(d => d.day >= start && d.day <= settled), accWas = input.account.filter(d => d.day >= prevStart && d.day < start);
   /** An account metric is compared only when both periods are almost completely covered; averages per day keep them comparable. */
   const perDay = (f: (d: AccountDay) => number | null): Pair | null => {
-    const a = known(accNow.map(f)), b = known(accWas.map(f)), need = Math.max(3, Math.floor((period - 1) * 0.8));
-    return a.length >= need && b.length >= need ? { now: sum(a)! / a.length, was: sum(b)! / b.length } : null;
+    const a = known(accNow.map(f)), b = known(accWas.map(f)), enough = (n: number, days: number) => n >= Math.max(3, Math.floor(days * 0.8));
+    return enough(a.length, period - FRESH_DAYS) && enough(b.length, period) ? { now: sum(a)! / a.length, was: sum(b)! / b.length } : null;
   };
 
   const typical = med(r => r.views);
@@ -115,12 +116,15 @@ export function analyze(input: { reels: Reel[]; snapshots: Snapshot[]; account: 
   const gained = perDay(d => (d.follows === null || d.unfollows === null ? null : d.follows - d.unfollows));
   kpis.push({ key: 'followers', label: 'Прирост подписчиков', hint: 'в день, за вычетом отписок', ...(gained ?? { was: null, now: null }) });
 
-  const enough = nowR.length >= MIN_COMPARE && wasR.length >= MIN_COMPARE;
+  // While the first reading is still going on, a period may have figures for only some of its videos.
+  const read = (l: Reel[], ready: Reel[]) => ready.length >= l.filter(r => r.day <= settled).length * 0.8;
+  const loading = !read(now, nowR) || !read(was, wasR);
+  const enough = nowR.length >= MIN_COMPARE && wasR.length >= MIN_COMPARE && !loading;
   const diff = change(typical);
   const views = (l: Reel[]) => known(l.map(r => r.views));
   const real = enough && diff !== null && Math.abs(diff) >= 0.15 && chance(views(nowR), views(wasR)) < 0.1;
   const verdict = !enough
-    ? { tone: 'info' as const, title: 'Пока мало данных для сравнения', text: `Нужно хотя бы по ${MIN_COMPARE} роликов старше ${FRESH_DAYS} дней в каждом периоде. Сейчас ${nowR.length}, в прошлом ${wasR.length}.` }
+    ? { tone: 'info' as const, title: 'Пока мало данных для сравнения', text: loading ? 'Instagram ещё не отдал просмотры части роликов этих периодов.' : `Нужно хотя бы по ${MIN_COMPARE} роликов старше ${FRESH_DAYS} дней в каждом периоде. Сейчас ${nowR.length}, в прошлом ${wasR.length}.` }
     : { tone: real ? (diff! < 0 ? 'bad' as const : 'good' as const) : 'info' as const,
       title: real ? (diff! < 0 ? `Охваты упали: обычный ролик ${pct(diff!)}` : `Охваты выросли: обычный ролик ${pct(diff!)}`) : 'Заметного изменения охватов нет',
       text: `Обычный ролик набирал ${num(typical.was!)}, сейчас ${viewsN(typical.now!)}.${real ? '' : ' При таком разбросе между роликами разница может быть случайной.'}` };

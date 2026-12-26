@@ -57,4 +57,11 @@ const reels = make(i => (i < 30 ? 1000 : 3000) + i);
 const aged = run(reels, { snapshots: reels.map((r, i) => ({ id: r.id, day: addDays(r.day, 3), views: i < 30 ? 500 : 900 })) });
 assert.match(titles(aged.findings), /За первые 3 дня/);
 assert.doesNotMatch(titles(aged.findings), /из-за возраста/);
+
+// Unfinished days of the account and a half-read history never look like a fall.
+const late = run(make(i => 2000 + i), { account: days.map((d, i) => ({ ...d, reach: i < 3 ? 0 : 1000 })) });
+assert.deepEqual([late.kpis.find(k => k.key === 'reach').was, late.kpis.find(k => k.key === 'reach').now], [1000, 1000]);
+const half = run(make(i => (i < 30 || i > 50 ? 1000 + i : null)));
+assert.match(half.verdict.text, /ещё не отдал/);
+assert.equal(half.advice.length, 0);
 console.log('analytics: ok');
