@@ -233,12 +233,15 @@ export function parseDaySlots(value: string | null | undefined): DaySlots | null
   } catch { return null; }
 }
 
-/** Past days that keep their actor's name: the stored ones plus the days that ended since. Free days (VACANT) belong to nobody and are not kept. */
-export function heldDays(stored: DaySlots | null, items: ScheduleItem[], today: string): Record<string, string> {
-  if (!stored) return {};
+/**
+ * Past days that keep their actor's name: the stored ones, the days that ended since and the days Instagram showed to be empty (`empty`,
+ * lib/instagram-days.ts). Free days (VACANT) belong to nobody and are not kept.
+ */
+export function heldDays(stored: DaySlots | null, items: ScheduleItem[], today: string, empty: Record<string, string> = {}): Record<string, string> {
+  if (!stored) return empty;
   const out = new Set(items.filter(i => i.type === 'reel' && i.productionStatus === 'published' && i.publishedAt).map(i => i.publishedAt!));
   const ended = Object.entries(stored.days).filter(([d, m]) => d < today && m !== VACANT && !out.has(d));
-  return { ...stored.held, ...Object.fromEntries(ended) };
+  return { ...stored.held, ...Object.fromEntries(ended), ...empty };
 }
 
 /** The date each schedulable item should have, by item id. */

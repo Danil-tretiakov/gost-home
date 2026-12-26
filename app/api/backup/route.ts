@@ -4,6 +4,7 @@ import { getAccess } from '../../permissions';
 
 /** Full export contains finance: admin + finance permission (the owner) only. */
 async function backupActor() { const a = await getAccess(); return a.caps.admin && a.caps.finance ? a.name ?? a.email : null; }
+import { ensureInstagramSchema } from '../../../lib/integrations/instagram-schema';
 import { BACKUP_FORMAT, BACKUP_TABLES, keyOf, normalizeBackup, planRestore, type Row } from '../../../lib/backup';
 
 export const dynamic = 'force-dynamic';
@@ -19,6 +20,7 @@ async function columns(db: Db, table: string) {
 export async function GET() {
   if (!(await backupActor())) return forbidden();
   try {
+    await ensureInstagramSchema();
     const db = getD1() as unknown as Db;
     const tables: Record<string, Row[]> = {};
     for (const def of BACKUP_TABLES) {
@@ -42,6 +44,7 @@ export async function POST(req: Request) {
   const n = normalizeBackup(x.data);
   if ('error' in n) return bad(n.error);
   try {
+    await ensureInstagramSchema();
     const db = getD1() as unknown as Db;
     const cols: Record<string, string[]> = {}; const existing: Record<string, Set<string>> = {};
     for (const def of BACKUP_TABLES) {

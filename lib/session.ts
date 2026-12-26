@@ -19,6 +19,8 @@ async function hmac(secret: string, data: string) {
   const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   return new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(data)));
 }
+/** Another 32-byte key made from the session secret, one per purpose. */
+export const deriveKey = (secret: string, purpose: string) => hmac(secret, 'key:' + purpose);
 function sameBytes(a: Uint8Array, b: Uint8Array) {
   if (a.length !== b.length) return false;
   let d = 0; for (let i = 0; i < a.length; i++) d |= a[i] ^ b[i];

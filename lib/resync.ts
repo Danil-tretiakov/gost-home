@@ -2,6 +2,7 @@ import { eq, inArray } from 'drizzle-orm';
 import { getD1, getDb } from '../db';
 import { appSettings, contentItems } from '../db/schema';
 import { applyStatusChange, q, type D1 } from './content-writes';
+import { INSTAGRAM_STATE_KEY, parseInstagramState } from './instagram-days';
 import { DAY_SLOTS_KEY, mergePlan, PLAN_SETTINGS_KEY } from './plan-settings';
 import { hasPastDates, heldDays, overdueToPublish, parseDaySlots, publishPlan, resyncChanges, type DaySlots } from './publish-plan';
 
@@ -36,7 +37,7 @@ async function publishOverdue(due: Row[]) {
  */
 export async function resyncPublishDates(actor: string, today = bangkokToday()) {
   const db = getDb();
-  const [loaded, settings] = await Promise.all([db.select().from(contentItems), db.select().from(appSettings).where(inArray(appSettings.key, [PLAN_SETTINGS_KEY, DAY_SLOTS_KEY]))]);
+  const [loaded, settings] = await Promise.all([db.select().from(contentItems), db.select().from(appSettings).where(inArray(appSettings.key, [PLAN_SETTINGS_KEY, DAY_SLOTS_KEY, INSTAGRAM_STATE_KEY]))]);
   const setting = settings.find(s => s.key === PLAN_SETTINGS_KEY), slotsRow = settings.find(s => s.key === DAY_SLOTS_KEY);
   let stored: unknown = null; try { stored = setting ? JSON.parse(setting.value) : null; } catch { stored = null; }
   const due = overdueToPublish(loaded, today);
@@ -44,7 +45,7 @@ export async function resyncPublishDates(actor: string, today = bangkokToday()) 
   // Plan on what is stored now: also when another request marked the same item a moment earlier.
   const rows = due.length ? await db.select().from(contentItems) : loaded;
   // Days that ended with only a name on them stay with that actor, so the end of a day never re-dates anybody.
-  const held = heldDays(parseDaySlots(slotsRow?.value), rows, today);
+  const held = heldDays(parseDaySlots(slotsRow?.value), rows, today, parseInstagramState(settings.find(s => s.key === INSTAGRAM_STATE_KEY)?.value).empty);
   const plan = { ...mergePlan(stored), heldDays: held };
   const changes = resyncChanges(rows, today, plan);
   const dates = new Map(changes.map(c => [c.id, c.date]));

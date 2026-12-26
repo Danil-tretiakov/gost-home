@@ -35,6 +35,8 @@ export type StatusChange = {
   previousPublishedAt: string | null;
   /** Edit version the decision refers to (sent for feedback / approved / returned). */
   versionId?: string | null;
+  /** Back from «Выложено»: the day to take instead of the past one. Without it the schedule gives a new day. */
+  replan?: string | null;
 };
 
 /** Returns true when the change was applied, false when the revision was stale. Throws on database errors (nothing applied). */
@@ -47,7 +49,7 @@ export async function applyStatusChange(db: Db, c: StatusChange, now = new Date(
   const reopened = (c.from === 'published' || c.from === 'cancelled') && c.to !== 'published' && c.to !== 'cancelled' ? 1 : 0;
   const results = await db.batch([
     sql`UPDATE content_items SET production_status = ${c.to}, published_at = ${c.publishedAt},
-      planned_publish_date = CASE WHEN ${reopened} = 1 AND type = 'reel' AND planned_publish_date < ${today} THEN NULL ELSE planned_publish_date END, updated_at = ${now}, updated_by = ${c.actor}, revision = revision + 1
+      planned_publish_date = CASE WHEN ${reopened} = 1 AND type = 'reel' AND planned_publish_date < ${today} THEN ${c.replan ?? null} ELSE planned_publish_date END, updated_at = ${now}, updated_by = ${c.actor}, revision = revision + 1
       WHERE id = ${c.id} AND revision = ${c.revision} AND production_status = ${c.from}`,
     sql`INSERT INTO audit_events (id, entity, entity_id, action, actor, at, before, after)
       SELECT ${auditId}, 'content', ${c.id}, 'status', ${c.actor}, ${now},

@@ -387,7 +387,7 @@ function Settings({ plan, revision, canEdit, access, onReload, onSaved }: { plan
       {canEdit && <div className="form-actions"><span className="hint">{msg}</span><button className="primary" disabled={busy}>Сохранить нормативы</button></div>}
     </form>
     {access.caps.admin && <TeamPanel access={access} />}
-    <IntegrationsPanel canEdit={access.caps.admin} onContentChanged={onReload} />
+    <IntegrationsPanel canEdit={access.caps.admin} />
     <BackupPanel canEdit={access.caps.admin && access.caps.finance} onRestored={onReload} />
   </div>;
 }

@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, index, primaryKey, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { sqliteTable, text, integer, real, index, primaryKey, uniqueIndex } from 'drizzle-orm/sqlite-core';
 export const shoots = sqliteTable('shoots', {
  id: text('id').primaryKey(), title: text('title').notNull(), date: text('date').notNull(),
  time: text('time').notNull(), duration: integer('duration').notNull(), format: text('format').notNull(),
@@ -215,7 +215,42 @@ export const instagramMedia = sqliteTable('instagram_media', {
  matchedBy: text('matched_by'),
  ignored: integer('ignored').notNull().default(0),
  syncedAt: text('synced_at').notNull(),
+ // Latest figures (since 0008). NULL = Instagram gave no answer, never 0.
+ views: integer('views'),
+ reach: integer('reach'),
+ shares: integer('shares'),
+ saves: integer('saves'),
+ reposts: integer('reposts'),
+ avgWatchMs: integer('avg_watch_ms'),
+ skipRate: real('skip_rate'), // percent
+ insightsAt: text('insights_at'),
 }, t => [uniqueIndex('instagram_media_content_uq').on(t.contentId)]);
+
+/** One snapshot per Reels and day (Phuket): the last figures seen that day. Growth of a video is read from here. */
+export const instagramMediaDaily = sqliteTable('instagram_media_daily', {
+ mediaId: text('media_id').notNull().references(() => instagramMedia.mediaId, { onDelete: 'cascade' }),
+ day: text('day').notNull(),
+ views: integer('views'),
+ reach: integer('reach'),
+ likes: integer('likes'),
+ comments: integer('comments'),
+ shares: integer('shares'),
+ saves: integer('saves'),
+}, t => [primaryKey({ columns: [t.mediaId, t.day] })]);
+
+/** The whole account per day (Phuket). Instagram keeps these for about 90 days, here they stay. */
+export const instagramAccountDaily = sqliteTable('instagram_account_daily', {
+ day: text('day').primaryKey(),
+ followers: integer('followers'),
+ views: integer('views'),
+ reach: integer('reach'),
+ reachFollowers: integer('reach_followers'),
+ reachNonFollowers: integer('reach_non_followers'),
+ interactions: integer('interactions'),
+ follows: integer('follows'),
+ unfollows: integer('unfollows'),
+ profileTaps: integer('profile_taps'),
+});
 
 /** Connection state per provider. Secrets are encrypted server-side; never sent to the browser. */
 export const integrationConnections = sqliteTable('integration_connections', {

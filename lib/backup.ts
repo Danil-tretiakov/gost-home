@@ -20,6 +20,8 @@ export const BACKUP_TABLES: { name: string; pk: string[]; restore: boolean; omit
   { name: 'ai_assets', pk: ['id'], restore: true },
   { name: 'ai_generation_jobs', pk: ['id'], restore: true },
   { name: 'instagram_media', pk: ['media_id'], restore: true },
+  { name: 'instagram_media_daily', pk: ['media_id', 'day'], restore: true },
+  { name: 'instagram_account_daily', pk: ['day'], restore: true },
   // Access entries come back prepared but switched off: a restore never grants access by itself.
   { name: 'team_members', pk: ['id'], restore: true, force: { status: 'invited', first_seen_at: null, last_seen_at: null } },
   { name: 'notification_reads', pk: ['user_email', 'key'], restore: true },

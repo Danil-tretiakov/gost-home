@@ -319,55 +319,21 @@ function ProjectView({ project, ai, items, busy, post, onRefreshJob, onUploaded 
 
 type Integrations = {
   higgsfield: { configured: boolean }; storage: { connected: boolean; linkSigning: boolean };
-  instagram: { configured: boolean; status: string; account: string | null; tokenExpiresAt: string | null; lastSyncAt: string | null; lastError: string | null; mediaCount: number;
-    matched: { mediaId: string; contentId: string; permalink: string | null; likeCount: number | null; commentsCount: number | null }[];
-    unmatched: { mediaId: string; permalink: string | null; caption: string | null; timestamp: string; day: string | null; likeCount: number | null; candidates: { id: string; title: string; primaryMember: string; plannedPublishDate: string | null; productionStatus: string; revision: number }[] }[] };
+  instagram: { account: string; connected: boolean; checkedAt: string | null; error: string | null };
 };
 
-export function IntegrationsPanel({ canEdit, onContentChanged }: { canEdit: boolean; onContentChanged: () => void }) {
-  const { data, error, reload, setError } = useLoad<Integrations>(canEdit ? '/api/integrations' : null);
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState('');
-  const [returned] = useState(() => typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('instagram'));
-  async function act(json: Record<string, unknown>, ok?: string) {
-    setBusy(true); setError(''); setMsg('');
-    try { const r = await api<{ synced?: number }>('/api/integrations', { method: 'POST', json }); setMsg(ok ?? (r.synced !== undefined ? `Получено публикаций: ${r.synced}` : 'Готово')); await reload(); }
-    catch (e) { setError((e as Error).message); } finally { setBusy(false); }
-  }
+export function IntegrationsPanel({ canEdit }: { canEdit: boolean }) {
+  const { data, error } = useLoad<Integrations>(canEdit ? '/api/integrations' : null);
   const ig = data?.instagram;
-  const returnedText = returned && ({ connected: 'Instagram подключён.', denied: 'Доступ в Instagram не выдан.', state: 'Сессия подключения устарела, попробуйте ещё раз.', error: 'Подключение не удалось, подробности ниже.', forbidden: 'Подключать может только редактор.' } as Record<string, string>)[returned];
-
   return <section className="panel"><h2>Интеграции</h2>
-    {!canEdit ? <p className="hint">Статус интеграций видит редактор.</p> : !data ? (error ? <p role="alert" className="error">{error}</p> : <p className="hint">Загружаем…</p>) : <>
-      <ul className="integrations">
-        <li><b>Higgsfield AI</b><span className={'pill ' + (data.higgsfield.configured ? 's-approved' : '')}>{data.higgsfield.configured ? 'Ключ на сервере есть' : 'Не подключено'}</span>
-          <small>{data.higgsfield.configured ? 'Ключ подключён. Вставки делаются в чате с Claude, вкладки в меню нет.' : 'Нужен секрет HF_API_KEY на сервере (ключ Higgsfield целиком). Ручная работа в студии доступна.'}</small></li>
-        <li><b>Хранилище файлов AI</b><span className={'pill ' + (data.storage?.connected ? 's-approved' : '')}>{data.storage?.connected ? 'Подключено' : 'Не подключено'}</span>
-          <small>{data.storage?.connected ? `Закрытое хранилище проекта: файлы открываются только участникам с доступом.${data.storage.linkSigning ? ' Подписанные ссылки для видео-запусков включены.' : ' Для запуска видео с загруженного кадра нужен секрет FILE_LINK_SECRET.'}` : 'Нужна привязка r2 BUCKET в настройках хостинга. Без неё файлы добавляются ссылками.'}</small></li>
-        <li><b>Instagram</b><span className={'pill ' + (ig!.status === 'connected' ? 's-approved' : ig!.status === 'error' ? 's-changes_requested' : '')}>{!ig!.configured ? 'Не подключено' : ig!.status === 'connected' ? 'Подключено' : ig!.status === 'error' ? 'Ошибка' : 'Не подключено'}</span>
-          <small>{!ig!.configured ? 'Нужны секреты IG_APP_ID, IG_APP_SECRET и TOKEN_ENCRYPTION_KEY и приложение Meta. Публикации отмечаются вручную в карточке ролика.'
-            : ig!.status === 'connected' ? `Аккаунт ${ig!.account ?? ''}. Токен до ${fmtDate(ig!.tokenExpiresAt)}. Последняя синхронизация: ${fmtDate(ig!.lastSyncAt)}. Публикаций в базе: ${ig!.mediaCount}. Автоматически: при открытии этой страницы, не чаще раза в 6 часов (планировщик задач Sites проекту недоступен).`
-              : 'Профессиональный аккаунт подключается через вход Instagram. Токен хранится только на сервере в зашифрованном виде.'}</small>
-          {ig!.lastError && <small className="warn">Последняя ошибка: {ig!.lastError}</small>}
-          {ig!.configured && <div className="row-actions">
-            {ig!.status === 'connected' ? <><button className="small primary" disabled={busy} onClick={() => act({ action: 'instagram.sync' })}>Синхронизировать</button>
-              <button className="small" disabled={busy} onClick={() => { if (window.confirm('Отключить Instagram? Токен будет удалён, сопоставления останутся.')) act({ action: 'instagram.disconnect' }, 'Отключено'); }}>Отключить</button></>
-              : <a className="button small primary" href="/api/integrations/instagram/connect">Подключить Instagram</a>}</div>}
-        </li>
-      </ul>
-      {returnedText && <p className="hint">{returnedText}</p>}
-      {msg && <p className="ok">{msg}</p>}
-      {error && <p role="alert" className="error">{error}</p>}
-      {ig!.unmatched.length > 0 && <div className="ig-match"><h3>Сопоставить публикации · {ig!.unmatched.length}</h3>
-        <p className="hint">Ролик станет «Опубликован» только после вашего подтверждения. Дата берётся из Instagram.</p>
-        <ul>{ig!.unmatched.map(m => <li key={m.mediaId}>
-          <div><a href={m.permalink ?? '#'} target="_blank" rel="noreferrer noopener">{m.day ? dayLabel(m.day) : m.timestamp}</a> <small>{(m.caption ?? '').slice(0, 90)}</small></div>
-          <div className="row-actions">{m.candidates.length ? m.candidates.map(c => <button key={c.id} className="small" disabled={busy || (c.productionStatus !== 'approved')}
-            title={c.productionStatus !== 'approved' ? 'Сначала согласуйте ролик' : ''}
-            onClick={() => { if (window.confirm(`Отметить «${c.title}» опубликованным ${m.day ? dayLabel(m.day) : ''}?`)) act({ action: 'instagram.match', mediaId: m.mediaId, contentId: c.id, revision: c.revision }, 'Сопоставлено').then(onContentChanged); }}>
-            {c.title} · {c.primaryMember} · {CONTENT_STATUS_LABELS[c.productionStatus as keyof typeof CONTENT_STATUS_LABELS] ?? c.productionStatus}</button>) : <small className="hint">Нет роликов в плане рядом с этой датой</small>}
-            <button className="small" disabled={busy} onClick={() => act({ action: 'instagram.ignore', mediaId: m.mediaId }, 'Скрыто')}>Не наше / скрыть</button></div></li>)}</ul></div>}
-    </>}
+    {!canEdit ? <p className="hint">Статус интеграций видит редактор.</p> : !data ? (error ? <p role="alert" className="error">{error}</p> : <p className="hint">Загружаем…</p>) : <ul className="integrations">
+      <li><b>Higgsfield AI</b><span className={'pill ' + (data.higgsfield.configured ? 's-approved' : '')}>{data.higgsfield.configured ? 'Ключ на сервере есть' : 'Не подключено'}</span>
+        <small>{data.higgsfield.configured ? 'Ключ подключён. Вставки делаются в чате с Claude, вкладки в меню нет.' : 'Нужен секрет HF_API_KEY на сервере (ключ Higgsfield целиком). Ручная работа в студии доступна.'}</small></li>
+      <li><b>Хранилище файлов AI</b><span className={'pill ' + (data.storage?.connected ? 's-approved' : '')}>{data.storage?.connected ? 'Подключено' : 'Не подключено'}</span>
+        <small>{data.storage?.connected ? `Закрытое хранилище проекта: файлы открываются только участникам с доступом.${data.storage.linkSigning ? ' Подписанные ссылки для видео-запусков включены.' : ' Для запуска видео с загруженного кадра нужен секрет FILE_LINK_SECRET.'}` : 'Нужна привязка r2 BUCKET в настройках хостинга. Без неё файлы добавляются ссылками.'}</small></li>
+      <li><b>Instagram</b><span className={'pill ' + (ig?.connected ? (ig.error ? 's-changes_requested' : 's-approved') : '')}>{ig?.connected ? (ig.error ? 'Ошибка' : 'Подключено') : 'Не подключено'}</span>
+        <small>{ig?.connected ? ig.error ?? `@${ig.account}, проверено ${fmtDate(ig.checkedAt)}` : 'Публикации отмечаются по плану или вручную.'} <a href="/instagram">Открыть</a></small></li>
+    </ul>}
   </section>;
 }
 

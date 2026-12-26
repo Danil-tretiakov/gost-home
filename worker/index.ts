@@ -1,6 +1,7 @@
 import handler from "vinext/server/fetch-handler";
 import { runWithConnectorBinding } from "../lib/connector-context";
 import { withAgentSession } from "../lib/agent-gate";
+import { checkPosts, collectFigures } from "../lib/instagram-sync";
 import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 
 const worker = {
@@ -28,6 +29,11 @@ const worker = {
       };
     }
     return runWithConnectorBinding(binding, () => handler.fetch(request, env, ctx));
+  },
+
+  /** Cloudflare cron (vite.config.ts): every hour first the posts and the calendar, half an hour later the figures. */
+  async scheduled(event: { scheduledTime: number }) {
+    await (new Date(event.scheduledTime).getUTCMinutes() < 30 ? checkPosts() : collectFigures());
   },
 };
 

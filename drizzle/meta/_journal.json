@@ -57,6 +57,13 @@
       "when": 1795091752021,
       "tag": "0007_task_folders",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1798257168167,
+      "tag": "0008_instagram_stats",
+      "breakpoints": true
     }
   ]
 }
