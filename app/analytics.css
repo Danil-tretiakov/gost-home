@@ -35,3 +35,4 @@
 .an .members-table td:not(:first-child),.an-reels td:not(.t){white-space:nowrap}
 @media(max-width:900px){.an-cols{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:760px){.an-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.an-kpi strong{font-size:23px}.an-plot{height:150px}}
+@media(max-width:480px){.an .members-table th,.an .members-table td{padding:5px 3px}}
