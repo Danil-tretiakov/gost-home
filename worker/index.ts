@@ -6,7 +6,7 @@ import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 
 const worker = {
   async fetch(incoming: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
-    const gated = await withAgentSession(incoming, env as unknown as Record<string, string | undefined>);
+    const gated = await withAgentSession(incoming);
     if (gated instanceof Response) return gated;
     const request = gated;
     let binding = ctx.props?.CONNECTORS;
