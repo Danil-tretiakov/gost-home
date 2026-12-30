@@ -7,11 +7,11 @@ export const SESSION_COOKIE = 'gh_session';
 export const SESSION_DAYS = 30;
 const enc = new TextEncoder();
 
-const b64url = (bytes: ArrayBuffer | Uint8Array) => {
+export const b64url = (bytes: ArrayBuffer | Uint8Array) => {
   let s = ''; for (const b of new Uint8Array(bytes)) s += String.fromCharCode(b);
   return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 };
-const fromB64url = (s: string) => {
+export const fromB64url = (s: string) => {
   const bin = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4));
   return Uint8Array.from(bin, c => c.charCodeAt(0));
 };
