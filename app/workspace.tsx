@@ -208,7 +208,10 @@ function ContentPlan({ items, allItems, shoots, summary, month, setMonth, plan, 
   const [autoplanOpen, setAutoplanOpen] = useState(false);
   const [who, setWho] = useState('');
   const [showPublished, setShowPublished] = useState(false);
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'status', dir: 1 });
+  const [picked, setPicked] = useState<{ key: SortKey; dir: 1 | -1 } | null>(null);
+  // Until a column is clicked: the nearest day first, so the video going out today is on top; «Выложено» starts with the newest.
+  // By stage (the order before 31 Dec 2026) the ready video of the day stood below January's edits, and a phone has no column headers to re-sort.
+  const sort: { key: SortKey; dir: 1 | -1 } = picked ?? { key: 'date', dir: showPublished ? -1 : 1 };
   const shown = items.filter(i => !who || i.primaryMember === who); // YouTube is off for now (Данил, 3 Dec 2026): no type switch
   const today = bangkokToday();
   const ctx: RowCtx = { canEdit, today, shoots, onOpen, onReschedule, onQuick };
@@ -221,7 +224,7 @@ function ContentPlan({ items, allItems, shoots, summary, month, setMonth, plan, 
   const pipeline: PlanRow[] = showPublished ? publishedList : shown.filter(i => i.productionStatus !== 'published' && i.productionStatus !== 'cancelled').map(i => ({ ...i, date: i.plannedPublishDate }));
   const sortVal = (i: PlanRow): string | number => sort.key === 'date' ? (i.date ?? '9999-99-99') : sort.key === 'status' ? (STAGE_SORT_ORDER[i.productionStatus] ?? 9) : i[sort.key];
   const sorted = [...pipeline].sort((a, b) => { const av = sortVal(a), bv = sortVal(b); return av < bv ? -sort.dir : av > bv ? sort.dir : 0; });
-  const onSort = (key: SortKey) => setSort(s => s.key === key ? { key, dir: s.dir === 1 ? -1 : 1 } : { key, dir: 1 });
+  const onSort = (key: SortKey) => setPicked(sort.key === key ? { key, dir: sort.dir === 1 ? -1 : 1 } : { key, dir: 1 });
 
   return <div className="content-plan">
     {autoplanOpen && <AutoplanPanel key={month} month={month} onClose={() => setAutoplanOpen(false)} onApplied={onReload} />}
