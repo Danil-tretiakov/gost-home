@@ -191,6 +191,58 @@ assert.ok(changes.every(c => c.date && c.date >= today));
   assert.deepEqual(resyncChanges(lada.map(i => i.productionStatus === 'published' ? i : { ...i, plannedPublishDate: dates.get(i.id) }), '2026-12-26', ladaPlan), []);
 }
 
+// 1 Jan 2027 (Данил: «Деда Мороза переместим на 5 число, просто поменяй местами … главное Андрей»): Reels put on a day by hand.
+{
+  const id = k => '00000000-0000-4000-8000-' + String(k).padStart(12, '0');
+  const [sold, gta, own, sierra, frost, villa, other] = [1, 2, 3, 4, 5, 6, 7].map(id);
+  const base = parsePlanSettings({ reelsPerMonth: 30, youtubePerMonth: 2, yuliaIntervalDays: 5, members: { 'Юля': 0, 'Лиза': 10, 'Марк': 8, 'Андрей': 9, 'Лада': 0, 'Александр': 4 } });
+  const out = ['Лиза', 'Андрей', 'Юля', 'Лиза', 'Андрей', 'Марк', 'Лиза'].map((m, k) => reel('d' + k, m, 'published', null, '2026-12-' + (25 + k)));
+  const fresh = [...out, ...[[sold, 'approved'], [gta, 'approved'], [own, 'editing'], [sierra, 'editing'], [frost, 'shot'], [villa, 'shot']].map(([i, st], k) => ({ ...reel(i, 'Андрей', st, null), createdAt: `2026-12-1${k}T00:00:00Z` })), reel(other, 'Марк', 'editing', null)];
+  const who = p => p.map(s => s.member), day = p => new Map(p.filter(s => s.itemId).map(s => [s.itemId, s.date]));
+  const dated = (items, days) => items.map(i => days.has(i.id) ? { ...i, plannedPublishDate: days.get(i.id) } : i);
+  const t = '2027-01-01', before = publishPlan(fresh, t, base), was = day(before), items = dated(fresh, was);
+  assert.deepEqual([sold, gta, own, sierra, frost, villa].map(i => was.get(i)), before.filter(s => s.member === 'Андрей').slice(0, 6).map(s => s.date), 'by readiness');
+  assert.equal(was.get(sold), t);
+
+  // The swap: two Reels change places, nobody else moves and every day keeps its actor.
+  const fixedReels = { [was.get(gta)]: frost, [was.get(frost)]: gta }, plan = parsePlanSettings({ ...base, fixedReels });
+  assert.deepEqual(plan.fixedReels, fixedReels, 'survives a save');
+  const after = publishPlan(items, t, plan), now = day(after);
+  assert.deepEqual(who(after), who(before));
+  assert.deepEqual([...now].sort(), [...was].map(([i, d]) => [i, i === gta ? was.get(frost) : i === frost ? was.get(gta) : d]).sort());
+  // Stored dates are the plan itself, and every next day leaves the rest as it was, past the last of these days.
+  let left = dated(items, now);
+  assert.deepEqual(resyncChanges(left, t, plan), []);
+  const heldDays = {};
+  after.slice(1, 25).forEach(({ date }, k) => {
+    const gone = after[k];
+    if (gone.itemId) left = left.map(i => i.id === gone.itemId ? { ...i, productionStatus: 'published', publishedAt: gone.date } : i); else heldDays[gone.date] = gone.member;
+    assert.deepEqual(publishPlan(left, date, { ...plan, heldDays }, 60), after.slice(k + 1, k + 61), date);
+  });
+  assert.ok(left.every(i => i.productionStatus === 'published'));
+
+  // «Сегодня другой»: today stays Андрей's, the video dated today takes his next day; moved to a later day, it leaves today to the next one.
+  const swapped = day(publishPlan(items, t, { ...base, fixedReels: { [t]: frost } }));
+  assert.deepEqual([frost, sold, gta].map(i => swapped.get(i)), [t, was.get(gta), was.get(own)]);
+  const later = publishPlan(items, t, { ...base, fixedReels: { [was.get(frost)]: sold } });
+  assert.deepEqual([later[0].itemId, day(later).get(sold)], [gta, was.get(frost)]);
+  assert.deepEqual(who(later), who(before));
+  // Somebody else's day stays theirs: the video is not out before it and goes first on its actor's next day.
+  const marks = was.get(other), lost = publishPlan(items, t, { ...base, fixedReels: { [marks]: gta } });
+  assert.deepEqual(who(lost), who(before)); assert.equal(day(lost).get(other), marks);
+  assert.equal(day(lost).get(gta), before.find(s => s.member === 'Андрей' && s.date > marks).date);
+  // Already out, cancelled or unknown: the day goes to the actor's next video.
+  for (const gone of [items.map(i => i.id === frost ? { ...i, productionStatus: 'cancelled' } : i), items.filter(i => i.id !== frost)])
+    assert.equal(publishPlan(gone, t, { ...base, fixedReels: { [was.get(gta)]: frost } }).find(s => s.date === was.get(gta)).itemId, gta);
+  // An actor without a monthly target: on the day given to them together with `fixedDays`, otherwise not before it.
+  const lada = [...items, reel('b1', 'Лада', 'approved', null), reel('b2', 'Лада', 'editing', null)], on = '2027-01-22';
+  const given = day(publishPlan(lada, t, { ...base, fixedDays: { [on]: 'Лада' }, fixedReels: { [on]: 'b2' } }));
+  assert.equal(given.get('b2'), on); assert.ok(given.get('b1') > on);
+  const free = day(publishPlan(lada, t, { ...base, fixedReels: { [on]: 'b1' } }));
+  assert.ok(free.get('b1') >= on && free.get('b2') < on, [free.get('b1'), free.get('b2')].join());
+  for (const bad of [{ '2027-01-32': frost }, { [t]: 'Дед Мороз' }, { [t]: frost, '2027-01-05': frost }, 'x', null]) assert.equal(parsePlanSettings({ ...base, fixedReels: bad }), null);
+}
+
 // Which overdue Reels are marked «Выложено» by themselves.
 {
   const at = (iso) => iso + 'T05:00:00.000Z'; // noon in Phuket
