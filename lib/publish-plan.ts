@@ -22,7 +22,9 @@ import { planForMonth, type PlanSettings } from './plan-settings';
  *   so a forgotten mark no longer shifts everyone after it.
  * - a day that is over with only a name on it (no card) stays with that actor: plan.heldDays, see heldDays() below (26 Dec 2026).
  *   Otherwise the day turned blank, its actor was owed one more day and everybody after it got new dates.
- * Within one actor the most ready video goes first (approved → … → planned), then the older date.
+ * Within one actor the most ready video goes first (approved → … → planned), then the older date. A video Данил put on a day himself
+ * (`fixedReels` in the plan settings, 1 Jan 2027: «Деда Мороза на 5 число, поменяй местами») waits for that day and takes it if the day is
+ * its actor's. Only the order inside one actor changes, the actors keep their days. Once that day is over it is a video like any other.
  */
 
 export type ScheduleItem = {
@@ -109,6 +111,10 @@ export function publishPlan(items: ScheduleItem[], today: string, plan: PlanSett
   /** Days between n and the actor's nearest fixed day (Infinity: none). */
   const near = (member: string, n: number) => Math.min(...[...fixed].filter(([, m]) => m === member).map(([d]) => Math.abs(d - n)));
 
+  // Videos put on a day by hand: item id → day. Until then they let the others of their actor go first.
+  const ownDay = new Map(Object.entries(plan.fixedReels ?? {}).map(([d, id]) => [id, num(d)] as const));
+  const waits = (i: ScheduleItem, n: number) => (ownDay.get(i.id) ?? n) > n;
+
   // Queues of videos waiting for a day, per actor.
   const queue = new Map<string, ScheduleItem[]>();
   const pinnedToday: ScheduleItem[] = [];
@@ -118,9 +124,9 @@ export function publishPlan(items: ScheduleItem[], today: string, plan: PlanSett
   }
   for (const list of queue.values()) list.sort((a, b) => (READY.indexOf(a.productionStatus) - READY.indexOf(b.productionStatus))
     || (a.plannedPublishDate ?? '9999').localeCompare(b.plannedPublishDate ?? '9999') || (a.createdAt ?? '').localeCompare(b.createdAt ?? '') || a.id.localeCompare(b.id));
-  // Only one item can keep today; the rest of today's pins go back to their actor's queue (front).
+  // Today stays with the actor of the most ready item dated today (the only one as a rule); these items go to the front of their actor's queue.
   pinnedToday.sort((a, b) => READY.indexOf(a.productionStatus) - READY.indexOf(b.productionStatus) || a.id.localeCompare(b.id));
-  for (const extra of pinnedToday.slice(1)) queue.set(extra.primaryMember, [extra, ...(queue.get(extra.primaryMember) ?? [])]);
+  for (const i of [...pinnedToday].reverse()) queue.set(i.primaryMember, [i, ...(queue.get(i.primaryMember) ?? [])]);
 
   const monthTargets = new Map<string, Record<string, number>>();
   const coverOf = (month: string) => plan.freeDaysTo?.[month];
@@ -155,8 +161,9 @@ export function publishPlan(items: ScheduleItem[], today: string, plan: PlanSett
   for (const [d, member] of held) if (num(d) === t0 - 1) prev = member;
 
   const take = (member: string, date: string): DaySlot => {
-    const q = queue.get(member);
-    const item = q?.shift();
+    const q = queue.get(member) ?? [], n = num(date);
+    const item = q.find(i => ownDay.get(i.id) === n) ?? q.find(i => !waits(i, n));
+    if (item) q.splice(q.indexOf(item), 1);
     return { date, member, itemId: item?.id ?? null };
   };
 
@@ -172,10 +179,9 @@ export function publishPlan(items: ScheduleItem[], today: string, plan: PlanSett
       prev = facts[0].primaryMember;
       continue;
     }
-    const pinned = n === t0 ? pinnedToday[0] : undefined;
-    const given = fixed.get(n) ?? pinned?.primaryMember;
+    const given = fixed.get(n) ?? (n === t0 ? pinnedToday[0]?.primaryMember : undefined);
     if (given) {
-      slots.push(pinned ? { date, member: given, itemId: pinned.id } : take(given, date));
+      slots.push(take(given, date));
       bump(given, n, fixed.has(n)); prev = given;
       if (given === coverOf(month)) bump(VACANT, n, fixed.has(n)); // that was one of the free days
       continue;
@@ -216,11 +222,11 @@ export function publishPlan(items: ScheduleItem[], today: string, plan: PlanSett
   // Leftovers (actors with a paused plan, e.g. Александр): put them on the earliest empty slot (never Юля's or a fixed one) so they still get a day.
   const rest = [...queue.values()].flat();
   for (const item of rest) {
-    // After the actor's own fixed days: those took their most ready videos, and videos keep that order.
-    const from = Math.max(t0 + 1, ...[...fixed].filter(([, m]) => m === item.primaryMember).map(([d]) => d + SPACING));
+    // After the actor's own fixed days: those took their most ready videos, and videos keep that order. Not before the video's own day either.
+    const from = Math.max(t0 + 1, ownDay.get(item.id) ?? 0, ...[...fixed].filter(([, m]) => m === item.primaryMember).map(([d]) => d + SPACING));
     const open = (s: DaySlot) => !s.itemId && num(s.date) >= from && !fixed.has(num(s.date));
     const free = slots.find(s => open(s) && (s.member === FILLER || s.member === VACANT)) ?? slots.find(s => open(s) && s.member !== YULIA);
-    if (!free) break;
+    if (!free) continue;
     free.member = item.primaryMember; free.itemId = item.id;
   }
   return slots;

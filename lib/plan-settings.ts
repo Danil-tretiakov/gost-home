@@ -1,4 +1,4 @@
-import { isIsoDate } from './content-values';
+import { isIsoDate, isUuid } from './content-values';
 import { SHOOT_TEAM } from './shoot-team';
 
 /** Monthly targets. Stored in app_settings under PLAN_SETTINGS_KEY; these are only the starting values from the brief. */
@@ -13,6 +13,8 @@ export type PlanSettings = {
   freeDaysTo?: Record<string, string>;
   /** Days Данил gave to an actor himself (YYYY-MM-DD → name). The rotation goes around them, see lib/publish-plan.ts. */
   fixedDays?: Record<string, string>;
+  /** Reels Данил put on a day himself (YYYY-MM-DD → reel id): which of the actor's Reels goes out that day. Whose day it is stays with the rotation and `fixedDays`. */
+  fixedReels?: Record<string, string>;
   /**
    * Past days that went by without a video card (date → whose day it was). Kept by lib/resync.ts under DAY_SLOTS_KEY and only added
    * here on reading; it is not a setting and parsePlanSettings drops it.
@@ -80,7 +82,15 @@ export function parsePlanSettings(input: unknown): PlanSettings | null {
       fixedDays[day] = name as string;
     }
   }
-  return { reelsPerMonth: x.reelsPerMonth as number, youtubePerMonth: x.youtubePerMonth as number, yuliaIntervalDays: x.yuliaIntervalDays as number, members, ...(Object.keys(months).length ? { months } : {}), ...(Object.keys(freeDaysTo).length ? { freeDaysTo } : {}), ...(Object.keys(fixedDays).length ? { fixedDays } : {}) };
+  const fixedReels: Record<string, string> = {};
+  if (x.fixedReels !== undefined) {
+    if (!x.fixedReels || typeof x.fixedReels !== 'object') return null;
+    for (const [day, id] of Object.entries(x.fixedReels as Record<string, unknown>)) {
+      if (!isIsoDate(day) || !isUuid(id) || Object.values(fixedReels).includes(id)) return null; // one day per Reels
+      fixedReels[day] = id;
+    }
+  }
+  return { reelsPerMonth: x.reelsPerMonth as number, youtubePerMonth: x.youtubePerMonth as number, yuliaIntervalDays: x.yuliaIntervalDays as number, members, ...(Object.keys(months).length ? { months } : {}), ...(Object.keys(freeDaysTo).length ? { freeDaysTo } : {}), ...(Object.keys(fixedDays).length ? { fixedDays } : {}), ...(Object.keys(fixedReels).length ? { fixedReels } : {}) };
 }
 
 export function mergePlan(stored: unknown): PlanSettings {
